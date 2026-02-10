@@ -2,7 +2,7 @@ SCRAPI: Semantic Configurable Raster API
 ==========
 SCRAPI is a configurable generator of semantic REST APIs over raster files.
 It originates from [CRAFTS](https://github.com/guiveg/crafts) and adapts its ideas to work directly 
-with GeoTIFF raster files through GDAL](https://gdal.org/).
+with GeoTIFF raster files through [GDAL](https://gdal.org/).
 
 This version has been tested with the [WorldClim dataset](https://www.worldclim.org/).
 Future releases will incorporate additional scenarios involving RDF stores, raster data, and vector layers.
