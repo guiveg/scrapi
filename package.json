@@ -1,0 +1,33 @@
+{
+  "name": "SCRAPI",
+  "version": "0.1.0",
+  "description": "Semantic Configurable Raster API",
+  "main": "scrapi_app.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "Guillermo Vega-Gorgojo",
+  "license": "ISC",
+  "dependencies": {
+    "@turf/turf": "^7.2.0",
+    "body-parser": "^1.19.0",
+    "cors": "^2.8.5",
+    "digest-fetch": "^1.1.5",
+    "express": "^4.17.1",
+    "express-openapi-validator": "^4.10.9",
+    "gdal-async": "^3.11.4",
+    "mustache": "^4.1.0",
+    "node-fetch": "^2.6.1",
+    "nodemailer": "^7.0.10",
+    "openapi-types": "^7.2.3",
+    "response-time": "^2.3.2",
+    "swagger-jsdoc": "^6.0.2",
+    "swagger-ui-express": "^4.1.6",
+    "underscore": "^1.12.0",
+    "universal-analytics": "^0.5.3",
+    "uuid": "^8.3.2",
+    "winston": "^3.3.3",
+    "winston-daily-rotate-file": "^4.5.0",
+    "wkt": "^0.1.1"
+  }
+}

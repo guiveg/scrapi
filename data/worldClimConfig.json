@@ -1,0 +1,867 @@
+{
+  "queryTemplates" : [ "grids", "variables", "rasters", "cellofpoint", "cellofpointGEO", "cellsinbox", "cellsinboxGEO", 
+  	"cellsinpolygonGEO", "pixelsofapoint", "pixelsofapointGEO", "pixelsinbox", "pixelsinboxGEO", "pixelsinpolygonGEO" ],
+  "config" : {
+  	 "raso" : "http://raster.gsic.uva.es/ontology/",
+  	 "maxlimit" : 10000,
+	 "grids" : [ "10m", "5m", "2.5m", "30s" ],
+	 "wgrids" : [ "10m", "5m", "2.5m" ],
+	 "gridConfigs" : {
+		"10m": {
+			"columns": 2160,
+			"rows": 1080,
+			"cellHeight": 0.16666667,
+			"cellWidth": 0.16666667,
+			"locationWKT" : "POLYGON((-180 90, 180 90, 180 -90, -180 -90, -180 90))",
+			"commentEN" : "World-wide grid composed of 10-minute cells",
+			"commentES" : "Malla mundial compuesta de celdas de 10 minutos"
+		},
+		"5m": {
+			"columns": 4320,
+			"rows": 2160,
+			"cellHeight": 0.08333333,
+			"cellWidth": 0.08333333,
+			"locationWKT" : "POLYGON((-180 90, 180 90, 180 -90, -180 -90, -180 90))",
+			"commentEN" : "World-wide grid composed of 5-minute cells",
+			"commentES" : "Malla mundial compuesta de celdas de 5 minutos"
+		},
+		"2.5m": {
+			"columns": 8640,
+			"rows": 4320,
+			"cellHeight": 0.04166667,
+			"cellWidth": 0.04166667,
+			"locationWKT" : "POLYGON((-180 90, 180 90, 180 -90, -180 -90, -180 90))",
+			"commentEN" : "World-wide grid composed of 2.5-minute cells",
+			"commentES" : "Malla mundial compuesta de celdas de 2,5 minutos"
+		},
+		"30s": {
+			"columns": 43200,
+			"rows": 21600,
+			"cellHeight": 0.00833333,
+			"cellWidth": 0.00833333,
+			"locationWKT" : "POLYGON((-180 90, 180 90, 180 -90, -180 -90, -180 90))",
+			"commentEN" : "World-wide grid composed of 30-seconds cells",
+			"commentES" : "Malla mundial compuesta de celdas de 30 segundos"
+		}
+	 },
+	 "months": [ "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12" ],
+	 "monthIndexes" : { 
+	 	"01" : 0, "02" : 1, "03" : 2, "04" : 3, "05" : 4, "06" : 5, 
+	 	"07" : 6, "08" : 7, "09" : 8, "10" : 9, "11" : 10 , "12" : 11
+	 },
+	 "vars" : [ "tmax", "tmin", "tavg", "prec", "srad", "wind", "vapr", "BIO1", "BIO2", "BIO3", 
+	 			"BIO4", "BIO5", "BIO6", "BIO7", "BIO8", "BIO9", "BIO10", "BIO11", "BIO12", 
+	 			"BIO13", "BIO14", "BIO15", "BIO16", "BIO17", "BIO18", "BIO19" ],
+	 "wvars" : [ "tmax", "tmin", "prec" ],	 
+	 "varConfigs" : {
+		"tmax": {
+		  "descES": "Temperatura máxima" ,
+		  "descEN": "Maximum temperature",
+		  "unit": "ºC",
+		  "yearVar": false,
+		  "varDirPath": "tmax",
+		  "varLabPath": "tmax"
+		},
+		"tmin": {
+		  "descES": "Temperatura mínima" ,
+		  "descEN": "Minimum temperature",
+		  "unit": "ºC",
+		  "yearVar": false,
+		  "varDirPath": "tmin",
+		  "varLabPath": "tmin"
+		},
+		"tavg": {
+		  "descES": "Temperatura media" ,
+		  "descEN": "Average temperature",
+		  "unit": "ºC",
+		  "yearVar": false,
+		  "varDirPath": "tavg",
+		  "varLabPath": "tavg"
+		},
+		"prec": {
+		  "descES": "Precipitaciones" ,
+		  "descEN": "Precipitation",
+		  "unit": "mm",
+		  "yearVar": false,
+		  "varDirPath": "prec",
+		  "varLabPath": "prec"
+		},
+		"srad": {
+		  "descES": "Radiación solar" ,
+		  "descEN": "Solar radiation",
+		  "unit": "kJ m⁻² day⁻¹",
+		  "yearVar": false,
+		  "varDirPath": "srad",
+		  "varLabPath": "srad"
+		},
+		"wind": {
+		  "descES": "Velocidad del viento" ,
+		  "descEN": "Wind speed",
+		  "unit": "m s⁻¹",
+		  "yearVar": false,
+		  "varDirPath": "wind",
+		  "varLabPath": "wind"
+		},
+		"vapr": {
+		  "descES": "Water vapor pressure" ,
+		  "descEN": "Presión de vapor de agua",
+		  "unit": "kPa",
+		  "yearVar": false,
+		  "varDirPath": "vapr",
+		  "varLabPath": "vapr"
+		},
+		"BIO1": {
+		  "descES": "Temperatura media anual" ,
+		  "descEN": "Annual mean temperature",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_1",
+		  "bioIndex": 1
+		},
+		"BIO2": {
+		  "descES": "Rango medio de temperatura diurna (media mensual de (temp max - temp min))" ,
+		  "descEN": "Mean diurnal range (mean of monthly (max temp - min temp))",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_2",
+		  "bioIndex": 2
+		},
+		"BIO3": {
+		  "descES": "Isotermalidad (BIO2/BIO7) (×100)" ,
+		  "descEN": "Isothermality (BIO2/BIO7) (×100)",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_3",
+		  "bioIndex": 3
+		},
+		"BIO4": {
+		  "descES": "Estacionalidad de la temperatura (desviación estándar ×100)" ,
+		  "descEN": "Temperature seasonality (standard deviation ×100)",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_4",
+		  "bioIndex": 4
+		},
+		"BIO5": {
+		  "descES": "Temperatura máxima del mes más cálido" ,
+		  "descEN": "Max temperature of warmest month",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_5",
+		  "bioIndex": 5
+		},
+		"BIO6": {
+		  "descES": "Temperatura mínima del mes más frío" ,
+		  "descEN": "Min temperature of coldest month",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_6",
+		  "bioIndex": 6
+		},
+		"BIO7": {
+		  "descES": "Rango anual de temperatura (BIO5-BIO6)" ,
+		  "descEN": "Temperature annual range (BIO5-BIO6)",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_7",
+		  "bioIndex": 7
+		},
+		"BIO8": {
+		  "descES": "Temperatura media del trimestre más húmedo" ,
+		  "descEN": "Mean temperature of wettest quarter",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_8",
+		  "bioIndex": 8
+		},
+		"BIO9": {
+		  "descES": "Temperatura media del trimestre más seco" ,
+		  "descEN": "Mean temperature of driest quarter",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_9",
+		  "bioIndex": 9
+		},
+		"BIO10": {
+		  "descES": "Temperatura media del trimestre más cálido" ,
+		  "descEN": "Mean temperature of warmest quarter",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_10",
+		  "bioIndex": 10
+		},
+		"BIO11": {
+		  "descES": "Temperatura media del trimestre más frío" ,
+		  "descEN": "Mean temperature of coldest quarter",
+		  "unit": "ºC",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_11",
+		  "bioIndex": 11
+		},
+		"BIO12": {
+		  "descES": "Precipitaciones anuales" ,
+		  "descEN": "Annual precipitation",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_12",
+		  "bioIndex": 12
+		},
+		"BIO13": {
+		  "descES": "Precipitaciones del mes más húmedo" ,
+		  "descEN": "Precipitation of wettest month",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_13",
+		  "bioIndex": 13
+		},
+		"BIO14": {
+		  "descES": "Precipitaciones del mes más seco" ,
+		  "descEN": "Precipitation of driest month",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_14",
+		  "bioIndex": 14
+		},
+		"BIO15": {
+		  "descES": "Estacionalidad de las precipitaciones (coeficiente de variación)" ,
+		  "descEN": "Precipitation seasonality (coefficient of variation)",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_15",
+		  "bioIndex": 15
+		},
+		"BIO16": {
+		  "descES": "Precipitaciones del trimestre más húmedo" ,
+		  "descEN": "Precipitation of wettest quarter",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_16",
+		  "bioIndex": 16
+		},
+		"BIO17": {
+		  "descES": "Precipitaciones del trimestre más seco" ,
+		  "descEN": "Precipitation of driest quarter",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_17",
+		  "bioIndex": 17
+		},
+		"BIO18": {
+		  "descES": "Precipitaciones del trimestre más cálido" ,
+		  "descEN": "Precipitation of warmest quarter",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_18",
+		  "bioIndex": 18
+		},
+		"BIO19": {
+		  "descES": "Precipitaciones del trimestre más frío" ,
+		  "descEN": "Precipitation of coldest quarter",
+		  "unit": "mm",
+		  "yearVar": true,
+		  "varDirPath": "bio",
+		  "varLabPath": "bio_19",
+		  "bioIndex": 19
+		}
+	 },
+	 "climateRasters" : [
+		 {
+		 	"iri" : "http://climate.gsic.uva.es/data/Raster_{{grid}}_{{variable}}_c1970-2000",
+		 	"label" : "Raster_{{grid}}_{{variable}}_c1970-2000",
+		 	"pixelIri" : "http://climate.gsic.uva.es/data/Pixel_{{grid}}_r{{row}}c{{column}}_{{variable}}_c1970-2000",
+		 	"bandIri" : "http://climate.gsic.uva.es/data/Band_{{grid}}_{{variable}}{{#month}}_{{.}}{{/month}}_c1970-2000",
+		 	"commentEN" : "Climate raster for grid {{grid}} and variable {{variable}} (1970-2000)",
+		 	"commentES" : "Raster climático para la malla {{grid}} y la variable {{variable}} (1970-2000)",
+			"grids" : "grids",
+			"vars" : "vars",
+			"startYear" : 1970,
+			"endYear" : 2000,
+			"location" : "World",
+			"creator" : "WordClim",
+			"version" : 2.1,
+			"pathTemplate" : "./rasters/wc2.1_{{grid}}_{{varConfig.varDirPath}}/wc2.1_{{grid}}_{{varConfig.varLabPath}}{{^varConfig.yearVar}}_{{month}}{{/varConfig.yearVar}}.tif",
+			"pathCheckTemplate" : "./rasters/wc2.1_{{grid}}_prec/wc2.1_{{grid}}_prec_01.tif"
+		 }
+	 ],
+	 "decades" : [ 
+	 	{ "start" : 1950, "end" : 1959}, { "start" : 1960, "end" : 1969}, { "start" : 1970, "end" : 1979}, 
+	 	{ "start" : 1980, "end" : 1989}, { "start" : 1990, "end" : 1999}, { "start" : 2000, "end" : 2009}, 
+	 	{ "start" : 2010, "end" : 2019}, { "start" : 2020, "end" : 2024}
+	 ],
+	 "weatherRasters" : [
+		 {
+		 	"iri" : "http://climate.gsic.uva.es/data/Raster_{{grid}}_{{variable}}_w{{year}}",
+		 	"label" : "Raster_{{grid}}_{{variable}}_w{{year}}",
+		 	"pixelIri" : "http://climate.gsic.uva.es/data/Pixel_{{grid}}_r{{row}}c{{column}}_{{variable}}_w{{year}}",
+		 	"bandIri" : "http://climate.gsic.uva.es/data/Band_{{grid}}_{{variable}}_{{month}}_w{{year}}",
+		 	"commentEN" : "Weather raster for grid {{grid}} and variable {{variable}} ({{year}})",
+		 	"commentES" : "Raster metereológico para la malla {{grid}} y la variable {{variable}} ({{year}})",
+			"grids" : "wgrids",
+			"vars" : "wvars",
+			"startYear" : 1951,
+			"endYear" : 2024,
+			"decades" : "decades",
+			"location" : "World",
+			"creator" : "CRU-TS",
+			"version" : 4.09,
+			"pathTemplate" : "./rasters/wc2.1_cruts4.09_{{grid}}_{{variable}}_{{decade.start}}-{{decade.end}}/wc2.1_cruts4.09_{{grid}}_{{variable}}_{{year}}-{{month}}.tif",
+			"pathCheckTemplate" : "./rasters/wc2.1_cruts4.09_{{grid}}_tmax_1970-1979/wc2.1_cruts4.09_{{grid}}_tmax_1977-07.tif"
+		 }
+	 ]
+  },
+  "model" : {
+	"Grid": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Grid_([A-Za-z0-9.]+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "wgrids", "key0" : "wgrids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "wvars", "key0" : "wvars" },
+			{ "par" : "climateRaster", "key0" : "climateRasters", "key1" : 0 },
+			{ "par" : "weatherRaster", "key0" : "weatherRasters", "key1" : 0 }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")"
+		],
+		"exprPars": [
+			{ 
+				"par" : "rastersC",
+				"value" : "[{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{climateRaster.iri}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\" }))"
+			},
+			{ 
+				"par" : "years",
+				"value" : "Array.from({ length: {{weatherRaster.endYear}} - {{weatherRaster.startYear}} + 1 }, (_, i) => {{weatherRaster.startYear}} + i)"
+			},
+			{ 
+				"par" : "rastersW",
+				"value" : "[{{#wgrids}}\"{{.}}\", {{/wgrids}}].includes(\"{{grid}}\")? [{{#wvars}}\"{{.}}\", {{/wvars}}].flatMap(v => [{{#years}}{{.}}, {{/years}}].map(y => mustache.render('{{{weatherRaster.iri}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"year\" : `${y}` }))) : []"
+			}
+		],
+		"template": {
+			"iri": { 
+				"type": "string",
+				"value": "http://climate.gsic.uva.es/data/Grid_{{grid}}"
+			},
+			"label": {
+				"type": "json",
+				"value": "{ \"nolang\": \"{{grid}}\" }"
+			},
+			"comment": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{gridConfig.commentEN}}}\" }, { \"es\": \"{{{gridConfig.commentES}}}\" } ]"
+			},
+			"columns": {
+				"type": "number",
+				"value": "{{gridConfig.columns}}"
+			},
+			"rows": {
+				"type": "number",
+				"value": "{{gridConfig.rows}}"
+			},
+			"cellHeight": {
+				"type": "number",
+				"value": "{{gridConfig.cellHeight}}"
+			},
+			"cellWidth": {
+				"type": "number",
+				"value": "{{gridConfig.cellWidth}}"
+			},
+			"locationWKT": {
+				"type": "string",
+				"value": "{{gridConfig.locationWKT}}"
+			},
+			"rasters": {
+				"type": "expr",
+				"value": "pars.rastersC.concat(pars.rastersW)"
+			}
+		}
+	 },
+	 "Cell": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "row", "type": "number" },
+			{ "par": "column", "type": "number" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Cell_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "wvars", "key0" : "wvars" },
+			{ "par" : "climateRaster", "key0" : "climateRasters", "key1" : 0 },
+			{ "par" : "weatherRaster", "key0" : "weatherRasters", "key1" : 0 }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{row}} >= 0",
+			"{{row}} < {{gridConfig.rows}}",
+			"{{column}} >= 0",
+			"{{column}} < {{gridConfig.columns}}"
+		],
+		"exprPars": [
+			{ 
+				"par" : "north", 
+				"value" : "Math.round( (90 - {{row}} * {{gridConfig.cellHeight}}) * 1e8 ) / 1e8" 
+			},
+			{ 
+				"par" : "south", 
+				"value" : "Math.round( (90 - ( {{row}} + 1 ) * {{gridConfig.cellHeight}}) * 1e8 ) / 1e8 < -90 ? -90 : Math.round( (90 - ( {{row}} + 1 ) * {{gridConfig.cellHeight}}) * 1e8 ) / 1e8"
+			},
+			{ 
+				"par" : "west", 
+				"value" : "Math.round( (-180 + {{column}} * {{gridConfig.cellWidth}}) * 1e8 ) / 1e8"
+			},
+			{ 
+				"par" : "east", 
+				"value" : "Math.round( (-180 + ( {{column}} + 1 ) * {{gridConfig.cellWidth}}) * 1e8 ) / 1e8 > 180? 180 : Math.round( (-180 + ( {{column}} + 1 ) * {{gridConfig.cellWidth}}) * 1e8 ) / 1e8"
+			},
+			{ 
+				"par" : "centroidLat", 
+				"value" : "Math.round( ( {{south}} + ( {{north}} - {{south}} ) / 2 ) * 1e8 ) / 1e8" 
+			},
+			{ 
+				"par" : "centroidLng",
+				"value" : "Math.round( ( {{west}} + ( {{east}} - {{west}} ) / 2 ) * 1e8 ) / 1e8" 
+			},
+			{ 
+				"par" : "pixelsC", 
+				"value" : "[{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{climateRaster.pixelIri}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"row\" : \"{{row}}\", \"column\" : \"{{column}}\" }))"
+			},
+			{ 
+				"par" : "years",
+				"value" : "Array.from({ length: {{weatherRaster.endYear}} - {{weatherRaster.startYear}} + 1 }, (_, i) => {{weatherRaster.startYear}} + i)"
+			},
+			{ 
+				"par" : "pixelsW", 
+				"value" : "[{{#wvars}}\"{{.}}\", {{/wvars}}].flatMap(v => [{{#years}}{{.}}, {{/years}}].map(y => mustache.render('{{{weatherRaster.pixelIri}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"year\" : `${y}`, \"row\" : \"{{row}}\", \"column\" : \"{{column}}\" })))"
+			}
+		],
+		"postconditions": [
+			"if (target.json.elevation != null && target.json.checkW != null) target.json.pixels = target.json.pixelsC.concat(target.json.pixelsW)",
+			"if (target.json.elevation != null && target.json.checkW == null) target.json.pixels = target.json.pixelsC",
+			"if (target.json.elevation == null && target.json.checkW != null) target.json.pixels = target.json.pixelsW",
+			"delete target.json.pixelsC",
+			"delete target.json.pixelsW",
+			"delete target.json.checkW"
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "http://climate.gsic.uva.es/data/Cell_{{grid}}_r{{row}}c{{column}}"
+			},
+			"column": {
+				"type": "number",
+				"value": "{{column}}"
+			},
+			"row": {
+				"type": "number",
+				"value": "{{row}}"
+			},
+			"polygonWKT": {
+				"type": "string",
+				"value" : "POLYGON(({{west}} {{north}}, {{east}} {{north}}, {{east}} {{south}}, {{west}} {{south}}, {{west}} {{north}}))"
+			},
+			"centroidWKT": {
+				"type": "string",
+				"value" : "POINT({{centroidLng}} {{centroidLat}})"
+			},
+			"grid":	{ 
+				"type": "string",			
+				"value": "http://climate.gsic.uva.es/data/Grid_{{grid}}"
+			},
+			"elevation": {
+				"type": "raster",
+				"pathTemplate": "./rasters/wc2.1_{{grid}}_elev.tif"
+			},
+			"pixelsC": {
+				"type": "expr",
+				"value": "pars.pixelsC"
+			},
+			"checkW": {
+				"type": "raster",
+				"pathTemplate": "./rasters/wc2.1_cruts4.09_{{grid}}_tmax_1970-1979/wc2.1_cruts4.09_{{grid}}_tmax_1977-07.tif"
+			},
+			"pixelsW": {
+				"type": "expr",
+				"value": "pars.pixelsW"
+			}
+		}
+	  },
+	  "Variable": {
+		"regexPars": [ 
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Variable_(\\w+)$",
+		"configPars": [
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" }
+		],
+		"checks": [
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"postconditions": [
+			"if (target.json.unit != null && target.json.unit.nolang != null && target.json.unit.nolang === \"\") delete target.json.unit"
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "http://climate.gsic.uva.es/data/Variable_{{variable}}"
+			},
+			"label": {
+				"type": "json",
+				"value": "{ \"nolang\": \"{{variable}}\" }"
+			},
+			"desc": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{varConfig.descEN}}}\" }, { \"es\": \"{{{varConfig.descES}}}\" } ]"
+			},
+			"unit": {
+				"type": "json",
+				"value": "{ \"nolang\": \"{{{varConfig.unit}}}\" }"
+			}
+		}
+	  },
+	  "Raster": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "variable", "type": "string" },
+			{ "par": "csyear", "type": "number" },
+			{ "par": "ceyear", "type": "number" },
+			{ "par": "year", "type": "number" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Raster_([A-Za-z0-9.]+)_([A-Za-z0-9]+)_(?:c(\\d{4})-(\\d{4})|w(\\d{4}))$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "wgrids", "key0" : "wgrids" },
+			{ "par" : "months", "key0" : "months" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "wvars", "key0" : "wvars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "climateRaster", "key0" : "climateRasters", "key1" : 0 },
+			{ "par" : "weatherRaster", "key0" : "weatherRasters", "key1" : 0 }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wgrids}}\"{{.}}\", {{/wgrids}}].includes(\"{{grid}}\"){{/csyear}}",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wvars}}\"{{.}}\", {{/wvars}}].includes(\"{{variable}}\"){{/csyear}}",
+			"{{#csyear}} ( {{climateRaster.startYear}} == {{csyear}} && {{climateRaster.endYear}} == {{ceyear}}) {{/csyear}}{{^csyear}} ( {{weatherRaster.startYear}} <= {{year}} && {{weatherRaster.endYear}} >= {{year}}) {{/csyear}}"
+		],
+		"exprPars": [
+			{ 
+				"par" : "label", 
+				"value" : "mustache.render(\"{{#csyear}}{{{climateRaster.label}}}{{/csyear}}{{^csyear}}{{{weatherRaster.label}}}{{/csyear}}\", pars)" 
+			},
+			{ 
+				"par" : "commentES", 
+				"value" : "mustache.render(\"{{#csyear}}{{{climateRaster.commentES}}}{{/csyear}}{{^csyear}}{{{weatherRaster.commentES}}}{{/csyear}}\", pars)" 
+			},
+			{ 
+				"par" : "commentEN", 
+				"value" : "mustache.render(\"{{#csyear}}{{{climateRaster.commentEN}}}{{/csyear}}{{^csyear}}{{{weatherRaster.commentEN}}}{{/csyear}}\", pars)" 
+			},
+			{ 
+				"par" : "creator", 
+				"value" : "mustache.render(\"{{#csyear}}{{{climateRaster.creator}}}{{/csyear}}{{^csyear}}{{{weatherRaster.creator}}}{{/csyear}}\", pars)" 
+			},
+			{ 
+				"par" : "bandTemp",
+				"value" : "'{{#csyear}}{{{climateRaster.bandIri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.bandIri}}}{{/csyear}}'"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "expr",
+				"value": "mustache.render(\"{{#csyear}}{{{climateRaster.iri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.iri}}}{{/csyear}}\", pars)"
+			},
+			"isClimate": {
+				"type": "json",
+				"value": "{{#csyear}}true{{/csyear}}"
+			},
+			"isWeather": {
+				"type": "json",
+				"value": "{{#year}}true{{/year}}"
+			},
+			"label": {
+				"type": "json",
+				"value": "{ \"nolang\": \"{{label}}\" }"
+			},
+			"comment": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{commentEN}}}\" }, { \"es\": \"{{{commentES}}}\" } ]"
+			},
+			"creator": {
+				"type": "json",
+				"value": "{ \"nolang\": \"{{creator}}\" }"
+			},
+			"version": {
+				"type": "number",
+				"value": "{{#csyear}}{{{climateRaster.version}}}{{/csyear}}{{^csyear}}{{{weatherRaster.version}}}{{/csyear}}"
+			},
+			"start": {
+				"type": "expr",
+				"value": "{{#csyear}}Number({{{climateRaster.startYear}}}){{/csyear}}{{^csyear}}'{{year}}-01-01'{{/csyear}}"
+			},
+			"end": {
+				"type": "expr",
+				"value": "{{#csyear}}Number({{{climateRaster.endYear}}}){{/csyear}}{{^csyear}}'{{year}}-12-31'{{/csyear}}"
+			},
+			"temporalResolution": {
+				"type": "string",
+				"value": "{{#varConfig.yearVar}}P1Y{{/varConfig.yearVar}}{{^varConfig.yearVar}}P1M{{/varConfig.yearVar}}"
+			},
+			"grid":	{ 
+				"type": "string",
+				"value": "http://climate.gsic.uva.es/data/Grid_{{grid}}"
+			},
+			"bands": {
+				"type": "expr",
+				"value": "{{#varConfig.yearVar}}mustache.render('{{{bandTemp}}}', { 'grid' : '{{grid}}', 'variable' : '{{variable}}'{{#year}}, 'year' : {{.}}{{/year}} }){{/varConfig.yearVar}}{{^varConfig.yearVar}}[{{#months}}\"{{.}}\", {{/months}}].map(m => mustache.render('{{{bandTemp}}}', { 'grid' : '{{grid}}', 'variable' : '{{variable}}'{{#year}}, 'year' : {{.}}{{/year}}, 'month' : `${m}` })){{/varConfig.yearVar}}"
+			},
+			"variable": {
+				"type": "string",
+				"value": "http://climate.gsic.uva.es/data/Variable_{{variable}}"
+			}
+		}
+	  }, 
+	  "Band": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "variable", "type": "string" },
+			{ "par": "month", "type": "string" },
+			{ "par": "csyear", "type": "number" },
+			{ "par": "ceyear", "type": "number" },
+			{ "par": "year", "type": "number" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Band_([A-Za-z0-9.]+)_([A-Za-z0-9]+)(?:_(0[1-9]|1[0-2]))?_(?:c(\\d{4})-(\\d{4})|w(\\d{4}))$",	
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "wgrids", "key0" : "wgrids" },
+			{ "par" : "monthIndex", "key0" : "monthIndexes", "key1" : "{{month}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "wvars", "key0" : "wvars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "climateRaster", "key0" : "climateRasters", "key1" : 0 },
+			{ "par" : "weatherRaster", "key0" : "weatherRasters", "key1" : 0 }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wgrids}}\"{{.}}\", {{/wgrids}}].includes(\"{{grid}}\"){{/csyear}}",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wvars}}\"{{.}}\", {{/wvars}}].includes(\"{{variable}}\"){{/csyear}}",
+			"{{#month}}{{#varConfig.bioIndex}}false{{/varConfig.bioIndex}}{{^varConfig.bioIndex}}true{{/varConfig.bioIndex}}{{/month}}{{^month}}{{#varConfig.bioIndex}}true{{/varConfig.bioIndex}}{{^varConfig.bioIndex}}false{{/varConfig.bioIndex}}{{/month}}",
+			"{{#csyear}} ( {{climateRaster.startYear}} == {{csyear}} && {{climateRaster.endYear}} == {{ceyear}}) {{/csyear}}{{^csyear}} ( {{weatherRaster.startYear}} <= {{year}} && {{weatherRaster.endYear}} >= {{year}}) {{/csyear}}"
+		],
+		"template": {
+			"iri": {
+				"type": "expr",
+				"value": "mustache.render(\"{{#csyear}}{{{climateRaster.bandIri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.bandIri}}}{{/csyear}}\", pars)"
+			},
+			"month": {
+				"type": "expr",
+				"value": "{{#month}}'--{{.}}'{{/month}}{{^month}}undefined{{/month}}"
+			},
+			"index": {
+				"type": "number",
+				"value": "{{#monthIndex}}{{.}}{{/monthIndex}}{{^monthIndex}}0{{/monthIndex}}"
+			},
+			"temporalResolution": {
+				"type": "string",
+				"value": "{{#varConfig.yearVar}}P1Y{{/varConfig.yearVar}}{{^varConfig.yearVar}}P1M{{/varConfig.yearVar}}"
+			},
+			"raster": {
+				"type": "expr",
+				"value": "mustache.render(\"{{#csyear}}{{{climateRaster.iri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.iri}}}{{/csyear}}\", pars)"
+			}
+		}
+	  },
+	  "Pixel": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "row", "type": "number" },
+			{ "par": "column", "type": "number" },
+			{ "par": "variable", "type": "string" },
+			{ "par": "csyear", "type": "number" },
+			{ "par": "ceyear", "type": "number" },
+			{ "par": "year", "type": "number" }
+		],
+		"regex": "^http:\\/\\/climate\\.gsic\\.uva\\.es\\/data\\/Pixel_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)_([A-Za-z0-9]+)_(?:c(\\d{4})-(\\d{4})|w(\\d{4}))$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "wgrids", "key0" : "wgrids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "wvars", "key0" : "wvars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "climateRaster", "key0" : "climateRasters", "key1" : 0 },
+			{ "par" : "weatherRaster", "key0" : "weatherRasters", "key1" : 0 },
+			{ "par" : "decades", "key0" : "decades" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wgrids}}\"{{.}}\", {{/wgrids}}].includes(\"{{grid}}\"){{/csyear}}",
+			"{{row}} >= 0",
+			"{{row}} < {{gridConfig.rows}}",
+			"{{column}} >= 0",
+			"{{column}} < {{gridConfig.columns}}",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")",
+			"{{#csyear}}true{{/csyear}}{{^csyear}}[{{#wvars}}\"{{.}}\", {{/wvars}}].includes(\"{{variable}}\"){{/csyear}}",
+			"{{#csyear}} ( {{climateRaster.startYear}} == {{csyear}} && {{climateRaster.endYear}} == {{ceyear}}) {{/csyear}}{{^csyear}} ( {{weatherRaster.startYear}} <= {{year}} && {{weatherRaster.endYear}} >= {{year}}) {{/csyear}}"
+		],
+		"exprPars": [
+			{ 
+				"par" : "decade", 
+				"value" : "{{#year}}pars.decades.find(dec => dec.start <= {{year}} && dec.end >= {{year}}){{/year}}{{^year}}undefined{{/year}}"
+			},
+			{ 
+				"par" : "pathTemplate",
+				"value" : "'{{#csyear}}{{{climateRaster.pathTemplate}}}{{/csyear}}{{^csyear}}{{{weatherRaster.pathTemplate}}}{{/csyear}}'"
+			},
+			{ 
+				"par" : "pathYear",
+				"value" : "mustache.render('{{{pathTemplate}}}', pars)"
+			},
+			{ 
+				"par" : "pathMonth01",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '01' })"
+			},
+			{ 
+				"par" : "pathMonth02",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '02' })"
+			},
+			{ 
+				"par" : "pathMonth03",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '03' })"
+			},
+			{ 
+				"par" : "pathMonth04",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '04' })"
+			},
+			{ 
+				"par" : "pathMonth05",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '05' })"
+			},
+			{ 
+				"par" : "pathMonth06",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '06' })"
+			},
+			{ 
+				"par" : "pathMonth07",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '07' })"
+			},
+			{ 
+				"par" : "pathMonth08",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '08' })"
+			},
+			{
+				"par" : "pathMonth09",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '09' })"
+			},
+			{ 
+				"par" : "pathMonth10",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '10' })"
+			},
+			{
+				"par" : "pathMonth11",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '11' })"
+			},
+			{ 
+				"par" : "pathMonth12",
+				"value" : "mustache.render('{{{pathTemplate}}}', { ...pars, 'month': '12' })"
+			}
+		],
+		"postconditions": [
+			"if (Object.keys(target.json).length == 4) target.json = { \"iri\" : target.json.iri }"
+		],
+		"template": {
+			"iri": {
+				"type": "expr",
+				"value": "mustache.render(\"{{#csyear}}{{{climateRaster.pixelIri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.pixelIri}}}{{/csyear}}\", pars)"
+			},
+			"cell": {
+				"type": "string",			
+				"value": "http://climate.gsic.uva.es/data/Cell_{{grid}}_r{{row}}c{{column}}"
+			},
+			"raster": {
+				"type": "expr",
+				"value": "mustache.render(\"{{#csyear}}{{{climateRaster.iri}}}{{/csyear}}{{^csyear}}{{{weatherRaster.iri}}}{{/csyear}}\", pars)"
+			},
+			"variable": {
+				"type": "string",			
+				"value": "http://climate.gsic.uva.es/data/Variable_{{variable}}"
+			},
+			"valueYear": {
+				"type": "raster",
+				"pathTemplate": "{{#varConfig.yearVar}}{{{pathYear}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth01": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth01}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth02": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth02}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth03": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth03}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth04": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth04}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth05": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth05}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth06": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth06}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth07": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth07}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth08": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth08}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth09": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth09}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth10": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth10}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth11": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth11}}}{{/varConfig.yearVar}}"
+			},
+			"valueMonth12": {
+				"type": "raster",
+				"pathTemplate": "{{^varConfig.yearVar}}{{{pathMonth12}}}{{/varConfig.yearVar}}"
+			}
+		}
+	 }
+   }
+}
