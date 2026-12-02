@@ -3,15 +3,15 @@
   "endpoints": [
     {
       "id": "worldclim",
-      "sparqlURI": "http://localhost:8890/sparql",
-      "graphURI": "http://climate.gsic.uva.es",
+      "sparqlURI": "NOT SHOWN",
+      "graphURI": "NOT SHOWN",
       "httpMethod": "GET"
     }
   ],
   "model": [
     {
       "id": "Grid",
-      "oprops": [
+      "oprops": [  
         {
           "label": "rasters",
           "targetId": "Raster",
@@ -19,7 +19,7 @@
           "inv": true,
           "embed": false,
           "endpoint": "worldclim"
-        }
+        }      
       ],
       "dprops": [
         {
@@ -58,11 +58,11 @@
           "endpoint": "worldclim"
         }
       ],
-      "types": []
+      "types": [ ]
     },
     {
       "id": "Cell",
-      "oprops": [
+      "oprops": [ 
         {
           "label": "grid",
           "targetId": "Grid",
@@ -74,7 +74,7 @@
         {
           "label": "pixels",
           "targetId": "Pixel",
-          "iri": "http://raster.gsic.uva.es/ontology/hasLocation",
+          "iri": "http://raster.gsic.uva.es/ontology/hasCell",
           "embed": false,
           "inv": true,
           "endpoint": "worldclim"
@@ -107,7 +107,7 @@
           "endpoint": "worldclim"
         }
       ],
-      "types": []
+      "types": [ ]
     },
     {
       "id": "Raster",
@@ -221,11 +221,11 @@
           "endpoint": "worldclim"
         }
       ],
-      "types": []
+      "types": [ ]
     },
     {
       "id": "Variable",
-      "oprops": [],
+      "oprops": [  ],
       "dprops": [
         {
           "label": "label",
@@ -243,7 +243,7 @@
           "endpoint": "worldclim"
         }
       ],
-      "types": []
+      "types": [ ]
     },
     {
       "id": "Pixel",
@@ -251,7 +251,7 @@
         {
           "label": "cell",
           "targetId": "Cell",
-          "iri": "http://raster.gsic.uva.es/ontology/hasLocation",
+          "iri": "http://raster.gsic.uva.es/ontology/hasCell",
           "embed": false,
           "endpoint": "worldclim"
         },
@@ -272,7 +272,7 @@
           "endpoint": "worldclim"
         }
       ],
-      "dprops": [
+      "dprops": [ 
         {
           "label": "valueYear",
           "iri": "http://raster.gsic.uva.es/ontology/hasValueYear",
@@ -339,7 +339,7 @@
           "endpoint": "worldclim"
         }
       ],
-      "types": []
+      "types": [ ]
     }
   ],
   "queryTemplates": [
@@ -372,7 +372,7 @@
         "grid",
         "var"
       ],
-      "parameters": [
+      "parameters": [ 
         {
           "label": "grid",
           "type": "iri",
@@ -571,7 +571,7 @@
     {
       "id": "pixelsofapoint",
       "description": "Retrieve the pixels (variable \"pixel\") of a point (with parameters \"lat\" and \"lng\" in WGS84) inside a cell (variable \"cell\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\")",
-      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://raster.gsic.uva.es/ontology/north> ?n ;\n    <http://raster.gsic.uva.es/ontology/south> ?s ;\n    <http://raster.gsic.uva.es/ontology/west> ?w ;\n    <http://raster.gsic.uva.es/ontology/east> ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}",
+      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://raster.gsic.uva.es/ontology/north> ?n ;\n    <http://raster.gsic.uva.es/ontology/south> ?s ;\n    <http://raster.gsic.uva.es/ontology/west> ?w ;\n    <http://raster.gsic.uva.es/ontology/east> ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}",
       "variables": [
         "pixel",
         "raster",
@@ -579,7 +579,7 @@
         "cell",
         "grid"
       ],
-      "parameters": [
+      "parameters": [ 
         {
           "label": "lat",
           "type": "number"
@@ -624,7 +624,7 @@
     {
       "id": "pixelsofapointGEO",
       "description": "Retrieve the pixels (variable \"pixel\") of a point (with parameters \"lat\" and \"lng\" in WGS84) inside a cell (variable \"cell\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\")",
-      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>(?wkt, \"POINT( {{lng}} {{lat}} )\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}",
+      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>(?wkt, \"POINT( {{lng}} {{lat}} )\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}",
       "variables": [
         "pixel",
         "raster",
@@ -632,7 +632,7 @@
         "cell",
         "grid"
       ],
-      "parameters": [
+      "parameters": [ 
         {
           "label": "lat",
           "type": "number"
@@ -677,7 +677,7 @@
     {
       "id": "pixelsinbox",
       "description": "Retrieve the pixels (variable \"pixel\") of the cells (variable \"cell\") whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/lat> ?lat ;\n    <http://raster.gsic.uva.es/ontology/lng> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/lat> ?lat ;\n    <http://raster.gsic.uva.es/ontology/lng> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "pixel",
         "raster",
@@ -748,7 +748,7 @@
     {
       "id": "pixelsinboxGEO",
       "description": "Retrieve the pixels (variable \"pixel\") of the cells (variable \"cell\") whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"POLYGON(( {{west}} {{north}}, {{east}} {{north}}, {{east}} {{south}}, {{west}} {{south}}, {{west}} {{north}} ))\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"POLYGON(( {{west}} {{north}}, {{east}} {{north}}, {{east}} {{south}}, {{west}} {{south}}, {{west}} {{north}} ))\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "pixel",
         "raster",
@@ -819,12 +819,333 @@
     {
       "id": "pixelsinpolygonGEO",
       "description": "Retrieve the pixels (variable \"pixel\") of the cells (variable \"cell\") whose centroids are inside a polygon (described in WKT with parameter \"polygon\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell .\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "pixel",
         "raster",
         "var",
         "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "polygon",
+          "type": "string"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "raster",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "isClimate",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "isWeather",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "year",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "worldclim"
+    },
+    {
+      "id": "pixelvaluesofapoint",
+      "description": "Retrieve the values (variable \"value\") with their optional months (variable \"month\") of the corresponding pixels (variable \"pixel\") of a point (with parameters \"lat\" and \"lng\" in WGS84) inside a cell (variable \"cell\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\")",
+      "template": "select ?value ?month ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://raster.gsic.uva.es/ontology/north> ?n ;\n    <http://raster.gsic.uva.es/ontology/south> ?s ;\n    <http://raster.gsic.uva.es/ontology/west> ?w ;\n    <http://raster.gsic.uva.es/ontology/east> ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}",
+      "variables": [
+        "value",
+        "month",
+        "pixel",
+        "raster",
+        "var",
+        "cell",
+        "grid"
+      ],
+      "parameters": [ 
+        {
+          "label": "lat",
+          "type": "number"
+        },
+        {
+          "label": "lng",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "raster",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "isClimate",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "isWeather",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "year",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "worldclim"
+    },
+    {
+      "id": "pixelvaluesinbox",
+      "description": "Retrieve the values (variable \"value\") with their optional months (variable \"month\") of the corresponding pixels (variable \"pixel\") of the cells (variable \"cell\") whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?value ?month ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/lat> ?lat ;\n    <http://raster.gsic.uva.es/ontology/lng> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "value",
+        "month",
+        "pixel",
+        "raster",
+        "var",
+        "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "north",
+          "type": "number"
+        },
+        {
+          "label": "south",
+          "type": "number"
+        },
+        {
+          "label": "west",
+          "type": "number"
+        },
+        {
+          "label": "east",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "raster",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "isClimate",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "isWeather",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "year",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "worldclim"
+    },
+    {
+      "id": "pixelvaluesinpolygonGEO",
+      "description": "Retrieve the values (variable \"value\") with their optional months (variable \"month\") of the corresponding pixels (variable \"pixel\") of the cells (variable \"cell\") whose centroids are inside a polygon (described in WKT with parameter \"polygon\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?value ?month ?pixel ?raster ?var ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "value",
+        "month",
+        "pixel",
+        "raster",
+        "var",
+        "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "polygon",
+          "type": "string"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "raster",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "isClimate",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "isWeather",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "year",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "worldclim"
+    },
+    {
+      "id": "avgpixelvaluesinbox",
+      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select AVG(?value) as ?avgval ?month COUNT(?cell) as ?ncells ?raster ?var ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/lat> ?lat ;\n    <http://raster.gsic.uva.es/ontology/lng> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\nGROUP BY ?month ?raster ?var ?grid\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "avgval",
+        "month",
+        "ncells",
+        "raster",
+        "var",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "north",
+          "type": "number"
+        },
+        {
+          "label": "south",
+          "type": "number"
+        },
+        {
+          "label": "west",
+          "type": "number"
+        },
+        {
+          "label": "east",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "raster",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        },
+        {
+          "label": "isClimate",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "isWeather",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "label": "year",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "worldclim"
+    },
+    {
+      "id": "avgpixelvaluesinpolygonGEO",
+      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a polygon (described in WKT with parameter \"polygon\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select AVG(?value) as ?avgval ?month COUNT(?cell) as ?ncells ?raster ?var ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasCell> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\nGROUP BY ?month ?raster ?var ?grid\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "avgval",
+        "month",
+        "ncells",
+        "raster",
+        "var",
         "grid"
       ],
       "parameters": [
