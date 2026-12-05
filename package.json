@@ -10,7 +10,7 @@
   },
   "author": "Guillermo Vega-Gorgojo",
   "engines": {
-    "node": ">=20"
+    "node": ">=22 <26"
   },
   "license": "Apache-2.0",
   "dependencies": {
