@@ -59,9 +59,6 @@ const apis = Object.create(null);
  *       properties:
  *         login:
  *           type: string
- *         password:
- *           type: string
- *           format: password
  *         firstName:
  *           type: string
  *         lastName:
@@ -93,7 +90,7 @@ const apis = Object.create(null);
  *               writeToken:
  *                 type: string
  *             required: [created, readToken, writeToken]
- *       required: [login, password, email, created, apis]
+ *       required: [login, email, created, apis]
  * 
  *     ApiSummary:
  *       type: object
@@ -422,7 +419,19 @@ async function init() {
 		logger.info('There is a users file');
 		try {
 			users = await util.loadFile(usersFilePath);
-			logger.info('Users loaded');			
+			logger.info('Users loaded');
+			// dic-26: migro las contraseñas que estuvieran en claro a hashes scrypt
+			let migradas = 0;
+			for (const login in users) {
+				if (users[login].password != null && !util.isPasswordHash(users[login].password)) {
+					users[login].password = await util.hashPassword(users[login].password);
+					migradas++;
+				}
+			}
+			if (migradas > 0) {
+				await util.saveFile(usersFilePath, users);
+				logger.info(`Passwords of ${migradas} users migrated to scrypt hashes`);
+			}
 			// una vez cargado el fichero de usuarios, inicializo las APIS
 			for (let login in users) {
 				const user = users[login];				
@@ -463,7 +472,7 @@ async function init() {
 			// creo usuario root
 			users.root = {
 				login: 'root',
-				password: config.root,
+				password: await util.hashPassword(config.root),
 				email: config.rootEmail,
 				created: new Date().toISOString(),
 				apis: {}
@@ -545,6 +554,18 @@ function errorStatus(err) {
 function retrieveUser(login) {
 	return users[login];
 }
+// dic-26: comprobación de credenciales (cuenta activada y contraseña correcta)
+async function checkCredentials(login, password) {
+	const user = typeof login === 'string' && Object.hasOwn(users, login)? users[login] : null;
+	if (user == null || user.activationKey != null)
+		return false;
+	return util.verifyPassword(password, user.password);
+}
+// dic-26: datos de un usuario para las respuestas (sin el hash de la contraseña)
+function userData(user) {
+	const { password, ...data } = user;
+	return data;
+}
 function retrieveApiOwner(apiId) {
 	for (let login in users) {
 		const user = users[login];
@@ -606,9 +627,9 @@ async function getUsers(req, res, next) {
 		return;	
 	}
 
-	// devuelvo los usuarios
+	// devuelvo los usuarios (sin contraseñas)
 	res.type('json');
-	res.send( users );
+	res.send( Object.fromEntries(Object.entries(users).map(([login, user]) => [login, userData(user)])) );
 	return;
 }
 
@@ -662,7 +683,7 @@ async function postUser(req, res, next) {
 		if (userInfo.login.length < 4)
 			throw new Error("Login too short (min. 4 characters)");
 		if (userInfo.login.length > 12)
-			throw new Error("Login too long (max. 4 characters)");
+			throw new Error("Login too long (max. 12 characters)");
 		if (userInfo.password.length < 6)
 			throw new Error("Password too short (min. 6 characters)");	
 	} catch(err) {
@@ -674,6 +695,8 @@ async function postUser(req, res, next) {
 	}
 	
 	// completo datos de usuario
+	// dic-26: guardo el hash de la contraseña, nunca la contraseña
+	userInfo.password = await util.hashPassword(userInfo.password);
 	userInfo.created = new Date().toISOString();
 	userInfo.apis = {};
 	userInfo.activationKey = uuidv4(); // pendiente activación por email
@@ -886,8 +909,8 @@ async function getUser(req, res, next) {
 		objresp.status = 404;
 		objresp.message = 'User not found';
 		res.errorMessage = objresp.message;
-	} else { // existe, devuelvo los datos del usuario
-		res.status(200).send(users[login]);
+	} else { // existe, devuelvo los datos del usuario (sin contraseña)
+		res.status(200).send(userData(users[login]));
 		return;
 	}	
 	res.status(objresp.status).send(objresp);
@@ -990,8 +1013,8 @@ async function putUser(req, res, next) {
 		return;	
 	}
 	
-	// petición correcta, actualizo datos
-	users[login].password = userInfo.password;
+	// petición correcta, actualizo datos (dic-26: con el hash de la contraseña)
+	users[login].password = await util.hashPassword(userInfo.password);
 	users[login].firstName = userInfo.firstName;
 	users[login].lastName = userInfo.lastName;
 	users[login].email = userInfo.email;
@@ -1004,6 +1027,7 @@ async function putUser(req, res, next) {
 		objresp.message = 'User update error: ' + err.message;
 		res.errorMessage = objresp.message;
 		res.status(objresp.status).send(objresp);		
+		return;
 	}
 
 	// logging usuario actualizado
@@ -2246,7 +2270,8 @@ module.exports = {
 	
 	getIndex,
 	
-	retrieveUser,	
+	retrieveUser,
+	checkCredentials,
 	getUsers,
 	getUser,
 	postUser,
