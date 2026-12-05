@@ -215,9 +215,6 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 			throw geometry.clientError(`The area of the query is too large for grid ${grid}: ` +
 				`${windowCells} cells (max. ${wcc.config.maxWindowCells}). Try a coarser grid or a smaller area`);
 		
-		// obtengo cuántos bindings por raster-mes
-		const nbindings = gridraster === "vals"? zone.ncells : 1;
-		
 		// itero por los rasters del grid
 		for (const rasterel of rasters) {
 			// analizo la variable para extraer los meses
@@ -234,20 +231,48 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 				pathpars.year = rasterel.year;
 				pathpars.decade = wcc.config.decades.find(dec => dec.start <= rasterel.year && dec.end >= rasterel.year);				
 			}				
-			// itero sobre los meses
+			// preparo la ventana y el path de cada mes
+			const vrequest = { rowini: zone.rowini, colini: zone.colini, rowfin: zone.rowfin, colfin: zone.colfin };
+			const pathOf = mes => mustache.render(rasterel.rconf.pathTemplate, { ...pathpars, month: mes });
+			
+			if (gridraster === "avgvals") {
+				// meses que entran en esta página
+				const mesesPagina = [];
+				for (const mes of meses) {
+					if (bindex++ < offset)
+						continue;
+					mesesPagina.push(mes);
+					if (bindings.length + mesesPagina.length >= limit)
+						break;
+				}
+				// dic-26: leo los meses en paralelo (el limitador de rasterManager regula la concurrencia)
+				// y calculo cada media en cuanto llega su ventana, sin guardar las ventanas
+				const medias = await Promise.all(mesesPagina.map(async mes => 
+					averageWindow(await rasterManager.readWindow(pathOf(mes), vrequest), zone) ));
+				rasterReads += mesesPagina.length;
+				for (const [i, mes] of mesesPagina.entries()) {
+					bindings.push( getValueBinding( rasterel.rconf,
+						{ grid, variable: rasterel.variable, 
+							val: medias[i].avg, datatype: medias[i].datatype, valout: "avgval", ncells: zone.ncells,
+							riri: rasterel.riri, year: rasterel.year, month: mes }
+					) );
+				}
+				// si he llegado al límite, devuelvo lo que tenga
+				if (bindings.length >= limit)
+					return [bindings, rasterReads];
+				continue;
+			}
+			
+			// "vals": itero sobre los meses
 			for (const mes of meses) {				
 				// compruebo si me puedo ahorrar la lectura
-				if (bindex + nbindings <= offset) {
-					bindex += nbindings;
+				if (bindex + zone.ncells <= offset) {
+					bindex += zone.ncells;
 					continue;				
 				}
 				
-				// extraigo el path
-				pathpars.month = mes;					
-				const path = mustache.render(rasterel.rconf.pathTemplate, pathpars);
 				// leo la ventana
-				const vrequest = { rowini: zone.rowini, colini: zone.colini, rowfin: zone.rowfin, colfin: zone.colfin };
-				const vout = await rasterManager.readWindow(path, vrequest);					
+				const vout = await rasterManager.readWindow(pathOf(mes), vrequest);					
 				rasterReads++;
 				
 				// ajuste redondeo
@@ -256,46 +281,17 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 				const redondear = !isFloat && ndecs > 0;
 				const datatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : ndecs === 0? 
 					"http://www.w3.org/2001/XMLSchema#integer" : "http://www.w3.org/2001/XMLSchema#decimal";
-				const avgDatatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : "http://www.w3.org/2001/XMLSchema#decimal";
 				
-				if (gridraster === "vals") {
-					// me salto de golpe las celdas anteriores al offset
-					const skip = Math.max(0, offset - bindex);
-					bindex += skip;
-					for (const cell of geometry.zoneCells(zone, skip)) {
-						// recupero el valor
-						const val = getPixelValue(vout, cell, redondear, ndecs);
-						bindings.push( getValueBinding( rasterel.rconf,
-							{ grid, variable: rasterel.variable, 
-								val, datatype, valout: "value", 
-								row: cell.row, column: cell.column, 
-								riri: rasterel.riri, year: rasterel.year, month: mes }
-						) );
-						// si he llegado al límite, devuelvo lo que tenga
-						if (bindings.length >= limit)
-							return [bindings, rasterReads];
-						// incremento índice
-						bindex++;
-					}
-				}
-				else { // "avgvals"
-					// acumulo los valores que no sean null
-					let sum = 0;
-					let valreads = 0;
-					for (const cell of geometry.zoneCells(zone)) {
-						const val = getPixelValue(vout, cell, redondear, ndecs);
-						if (val != null) {
-							sum += val;
-							valreads++;
-						}
-					}
-					// preparo el promedio
-					let avg = valreads === 0? null : sum / valreads;
-					if (avg != null && redondear)
-						avg = Number(avg.toFixed(ndecs));						
+				// me salto de golpe las celdas anteriores al offset
+				const skip = Math.max(0, offset - bindex);
+				bindex += skip;
+				for (const cell of geometry.zoneCells(zone, skip)) {
+					// recupero el valor
+					const val = getPixelValue(vout, cell, redondear, ndecs);
 					bindings.push( getValueBinding( rasterel.rconf,
 						{ grid, variable: rasterel.variable, 
-							val: avg, datatype: avgDatatype, valout: "avgval", ncells: zone.ncells,
+							val, datatype, valout: "value", 
+							row: cell.row, column: cell.column, 
 							riri: rasterel.riri, year: rasterel.year, month: mes }
 					) );
 					// si he llegado al límite, devuelvo lo que tenga
@@ -344,6 +340,33 @@ function getValueBinding(rconf, objb) {
 		...( objb.ncells == null && 
 			{ cell : { type: "uri", value: mustache.render(rconf.cellTemplate, objb) } } ),
 		grid : { type: "uri", value: mustache.render(rconf.gridTemplate, objb) }
+	};
+}
+// media de los valores de una ventana dentro de una zona (sin contar los nodata)
+// dic-26: sumo los valores almacenados y aplico escala, offset y redondeo una sola vez al final
+function averageWindow(vout, zone) {
+	const isFloat = vout.datatype === "float32" || vout.datatype === "float64";
+	const ndecs = rasterManager.numDecimals(vout.scale);
+	let sum = 0;
+	let n = 0;
+	for (const run of zone.runs) {
+		const base = vout.width * (run.row - vout.row) - vout.column;
+		for (let c = run.colini; c <= run.colfin; c++) {
+			const stored = vout.values[base + c];
+			if (!rasterManager.isNoData(stored, vout.nodata)) {
+				sum += stored;
+				n++;
+			}
+		}
+	}
+	let avg = n === 0? null : (sum / n) * vout.scale + vout.offset;
+	if (avg != null && !Number.isFinite(avg))
+		avg = null;
+	if (avg != null && !isFloat && ndecs > 0)
+		avg = Number(avg.toFixed(ndecs));
+	return {
+		avg,
+		datatype: isFloat? "http://www.w3.org/2001/XMLSchema#float" : "http://www.w3.org/2001/XMLSchema#decimal"
 	};
 }
 function getPixelValue(vout, cell, redondear, ndecs) {
