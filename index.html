@@ -235,20 +235,20 @@
 				<h3>WorldClim</h3>
 				<p class="example-label">Monthly average temperature (1970–2000) at the 10′ cell of Valladolid:</p>
 				<pre><code><span class="base"></span>apis/worldclim/query?id=pixelvaluesofapoint&amp;lat=41.65&amp;lng=-4.72
-  &amp;grid=http://climate.gsic.uva.es/data/Grid_10m
-  &amp;var=http://climate.gsic.uva.es/data/Variable_tavg&amp;isClimate=true</code></pre>
+&amp;grid=http://climate.gsic.uva.es/data/Grid_10m
+&amp;var=http://climate.gsic.uva.es/data/Variable_tavg&amp;isClimate=true</code></pre>
 				<p class="example-label">The cell itself, with its geometry and the IRIs of its pixels:</p>
 				<pre><code><span class="base"></span>apis/worldclim/resource?id=Cell
-  &amp;iri=http://climate.gsic.uva.es/data/Cell_10m_r290c1051</code></pre>
+&amp;iri=http://climate.gsic.uva.es/data/Cell_10m_r290c1051</code></pre>
 
 				<h3>DASOLiDAR</h3>
 				<p class="example-label">The 10 m cell that contains a point given in WGS84:</p>
 				<pre><code><span class="base"></span>apis/dasolidar/query?id=cellOfPoint&amp;isUTM=false&amp;lat=41.65&amp;lng=-4.72
-  &amp;grid=http://dasolidar.gsic.uva.es/data/Grid_cyl_10m</code></pre>
+&amp;grid=http://dasolidar.gsic.uva.es/data/Grid_cyl_10m</code></pre>
 				<p class="example-label">The 40 m cells whose centroids fall inside a polygon, 100 at a time:</p>
 				<pre><code><span class="base"></span>apis/dasolidar/query?id=cellsInPolygon&amp;isUTM=false
-  &amp;polygon=POLYGON((-4.75 41.62, -4.70 41.62, -4.70 41.66, -4.75 41.62))
-  &amp;grid=http://dasolidar.gsic.uva.es/data/Grid_cyl_40m&amp;limit=100&amp;offset=0</code></pre>
+&amp;polygon=POLYGON((-4.75 41.62, -4.70 41.62, -4.70 41.66, -4.75 41.62))
+&amp;grid=http://dasolidar.gsic.uva.es/data/Grid_cyl_40m&amp;limit=100&amp;offset=0</code></pre>
 				<p>The line breaks are only for reading: send each request as a single URL, with the parameters URL-encoded. The <a href="docs/">API documentation</a> lists every operation, and the description of each API, available at <code>apis/worldclim</code> and <code>apis/dasolidar</code>, lists its query templates and their parameters.</p>
 			</div></div>
 		</section>
@@ -265,7 +265,7 @@
 
 	<footer>
 		<div class="wrap"><div class="reading">
-			<p>SCRAPI is developed at the GSIC research group of the Universidad de Valladolid and is available under the Apache 2.0 license. Please <a href="mailto:guiveg@tel.uva.es">send us an email</a> if you use or plan to use SCRAPI, or if you have comments or suggestions.</p>
+			<p>SCRAPI is created by <a href="https://gsic.uva.es/members/guiveg">Guillermo Vega-Gorgojo</a> at the GSIC research group of the Universidad de Valladolid and is available under the Apache 2.0 license. Please <a href="mailto:guiveg@tel.uva.es">send us an email</a> if you use or plan to use SCRAPI, or if you have comments or suggestions.</p>
 		</div></div>
 	</footer>
 
