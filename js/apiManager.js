@@ -488,16 +488,9 @@ async function init() {
 	}
 }
 
-function createAPI(config, test) {
+function createAPI(config) {
 	// copia profunda de la configuración
 	const apiConfig = structuredClone(config);
-	if (test) {
-		// en modo test cambio el id
-		apiConfig.apiId = `${apiConfig.apiId}_testing`;
-		// y desactivo la compactación de consultas
-		apiConfig.options ??= {};
-		apiConfig.options.compactQueries = false;
-	}
  	// inicializo la api con la configuración (inmutable)
 	const api = {
 		config: Object.freeze(apiConfig)
@@ -1296,7 +1289,7 @@ async function getApi(req, res, next) {
   * @swagger 
   * /apis/{apiId}: 
   *   put: 
-  *     summary: Update or create a configured API
+  *     summary: Update or create a configured API (requires root access)
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1353,9 +1346,8 @@ async function putApi(req, res, next) {
 	// obtengo owner de la API (si no existe lo asigno a req.login)
 	const owner = retrieveApiOwner(apiId) ?? req.login;
 	
-	// compruebo si tiene permiso para seguir
-	if (req.login !== 'root' && owner !== req.login) {
-		// ni es root, ni la API está por definir, ni es el dueño de la API
+	// dic-26: sólo root crea o modifica APIs (cada API va ligada a un conjunto de datos del servidor)
+	if (req.login !== 'root') {
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
 		res.errorMessage = objresp.message;
@@ -1372,10 +1364,11 @@ async function putApi(req, res, next) {
 		return;
 	}
 	
-	// creamos una api de test a partir de la configuración y la validamos a ver si es correcta
-	const apitest = createAPI(apiconf, true);
+	// creamos la api a partir de la configuración y la validamos frente a su conjunto de datos
+	// dic-26: sin api de test (ya no hay endpoints que probar)
+	const api = createAPI(apiconf);
 	try {
-		await modelValidator.validateApi(apitest, {quuid: req.quuid, apiId: apitest.config.apiId});		
+		modelValidator.validateApi(api, dataManager.datasetConfig(apiId));
 	} catch(err) {
 		objresp.status = 400;
 		objresp.message = 'Invalid API configuration: ' + err.message;
@@ -1385,18 +1378,9 @@ async function putApi(req, res, next) {
 		return;		
 	}
 	
-	// ha ido bien, borramos la caché de la api de test
-	dataManager.cleanAPICache(apitest.config.apiId);
-	//sparqlClient.removeLimiters(apitest.config.apiId);
-	
-	// lo mismo si existía una api previa
-	if (apis[apiId] != null) {
+	// ha ido bien, borramos la caché si existía una api previa
+	if (apis[apiId] != null)
 		dataManager.cleanAPICache(apiId);
-		//sparqlClient.removeLimiters(apiId);
-	}
-	
-	// ahora creamos la api que vamos a guardar
-	const api = createAPI(apiconf);
 	
 	// guardamos la configuración en un fichero
 	try {
@@ -1865,6 +1849,12 @@ async function getResource(req, res, next) {
 				res.send( datos.data[0] );
 				return;
 			}
+			// dic-26: la iri no corresponde a ningún recurso de este tipo
+			objresp.status = 404;
+			objresp.message = 'Resource not found: the "iri" does not correspond to a resource of type "' + id + '"';
+			res.errorMessage = objresp.message;
+			res.status(objresp.status).send(objresp);
+			return;
 		} catch(err) {
 			// errores del cliente (4xx, p.ej. 400 o 429), en otro caso habrá que asumir que el error es del servidor
 			objresp.status = errorStatus(err);
@@ -2020,6 +2010,16 @@ async function getResources(req, res, next) {
 				if (iris[i].startsWith( nsprefplus ))
 					iris[i] = iris[i].replace( nsprefplus, ns );
 			}
+		}
+		
+		// dic-26: limito el número de iris por petición
+		const maxIris = config.defaultOptions?.endpoints?.resourcePage?.max ?? 300;
+		if (iris.length > maxIris) {
+			objresp.status = 400;
+			objresp.message = `Invalid request: too many "iris" (${iris.length}, max. ${maxIris})`;
+			res.errorMessage = objresp.message;
+			res.status(objresp.status).send(objresp);
+			return;
 		}
 		
 		// compruebo que las iris estén bien formadas
