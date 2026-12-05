@@ -9,6 +9,7 @@
   "config" : {
   	 "raso" : "http://raster.gsic.uva.es/ontology/",
   	 "maxLimit" : 10000,
+  	 "maxWindowCells" : 4000000,
 	 "grids" : [ "10m", "5m", "2.5m", "30s" ],
 	 "wgrids" : [ "10m", "5m", "2.5m" ],
 	 "gridConfigs" : {

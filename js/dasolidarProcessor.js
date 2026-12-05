@@ -1,13 +1,7 @@
 const dlc = require('../data/dasolidarConfig.json');
 const logger = require('./logger'); // para el logging
 const mustache = require('mustache');
-const proj4 = require('proj4');
-const wkt = require('wkt');
-const turf = require('@turf/turf');
-
-// EPSG:25830
-// cargo la definición para poder hacer conversiones
-proj4.defs("EPSG:25830","+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs");	
+const geometry = require('./gridGeometry'); // celdas y bloques de cajas y polígonos
 
 const rdlc = dlc.config.rasters.dasolidar_cyl; // referencia a la configuración de dasolidar
 
@@ -96,7 +90,7 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 				const binding = {
 					raster: { type: "uri", value: rel.riri },
 					grid: {	type: "uri", value: mustache.render(rdlc.gridTemplate, { grid }) },
-					var: { type: "uri", value: mustache.render(rdlc.gridTemplate, { variable: rel.variable }) }
+					var: { type: "uri", value: mustache.render(rdlc.varTemplate, { variable: rel.variable }) }
 				};
 				data.results.bindings.push(binding);			
 			}
@@ -107,144 +101,13 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 	return { data, rasterReads: 0};
 }
 
-function getRowCol(coordX, coordY, isUTM, grid, cellblock) {
-	// si no es UTM es WGS84 y hay que transformar
-	const [easting, northing] = isUTM? [coordX, coordY] :
-		proj4('EPSG:4326', 'EPSG:25830', [coordX, coordY]);
-		
-	//console.log("getRowCol: [ " + coordX + ", " + coordY + " ] "+grid+" "+cellblock);
-	//console.log("[easting, northing]: [ " + easting + ", " + northing + " ]");
-			
-	// referencia a la configuración del grid
-	const gconf = dlc.config.gridConfigs[grid];
-	const endX = gconf.origin.x + gconf.columns * gconf.cell.sizeX;
-	const endY = gconf.origin.y - gconf.rows * gconf.cell.sizeY;
-	// compruebo si estoy en el rango
-	if (easting >= gconf.origin.x && easting < endX
-			&& northing <= gconf.origin.y && northing > endY) {
-		// ajusto tamaño contenedor según si es celda o bloque
-		const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-		const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-		//console.log("[sizeX, sizeY]: [ " + sizeX + ", " + sizeY + " ]");
-		//console.log("[row, col]: [ " + Math.floor( (gconf.origin.y - northing) / sizeY ) + ", " + Math.floor( (easting - gconf.origin.x) / sizeX ) + " ]");		
-		const numCellBlockCol = cellblock === "cell"? gconf.columns : Math.ceil( gconf.columns / gconf.block.columns );
-		const numCellBlockRow = cellblock === "cell"? gconf.rows : Math.ceil( gconf.rows / gconf.block.rows );
-		const col = Math.max(0, Math.min( numCellBlockCol - 1, Math.floor( (easting - gconf.origin.x) / sizeX ) ) );
-		const row = Math.max(0, Math.min( numCellBlockRow - 1, Math.floor( (gconf.origin.y - northing) / sizeY ) ) );
-		return [row, col];
-	}
-	else
-		return [null, null];
-}
-
-function getCentroid(row, col, grid, cellblock, toWG84) {
-	const gconf = dlc.config.gridConfigs[grid];
-	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-	const centX = gconf.origin.x + (col + 0.5) * sizeX;
-	const centY = gconf.origin.y - (row + 0.5) * sizeY;
-	//console.log("grid: " + grid + " - cellblock: "+ cellblock + " - row: " + row + " col: " + col);
-	//console.log("sizeX: " + sizeX + " sizeY: " + sizeY);
-	//console.log("originX: " + gconf.origin.x + " originY: " + gconf.origin.y);
-	//console.log("CENTROID - easting: " + easting + " northing: " + northing);
-	if (toWG84) // convierto a WGS84 si me lo piden
-		return proj4( 'EPSG:25830', 'EPSG:4326', [centX, centY]);
-	return [centX, centY];
-}
-
-function getCellBlockBbox(row, col, grid, cellblock, toWG84) {
-	const gconf = dlc.config.gridConfigs[grid];
-	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-	let iniX = gconf.origin.x + col * sizeX;
-	let iniY = gconf.origin.y - row * sizeY;
-	let finX = gconf.origin.x + (col + 1) * sizeX;
-	let finY = gconf.origin.y - (row + 1) * sizeY;
+function getCellBlockBindings(pars, cellblock, geotype, limit, offset) {
+	// dic-26: la geometría se resuelve en el CRS de la malla con gridGeometry
+	// las coordenadas de la petición vienen en UTM (isUTM) o en WGS84
+	const srcCRS = pars.isUTM? "EPSG:25830" : "EPSG:4326";
 	
-	// convierto a WGS84 si me lo piden
-	if (toWG84) { 
-		[iniX, iniY] = proj4( 'EPSG:25830', 'EPSG:4326', [iniX, iniY]);
-		[finX, finY] = proj4( 'EPSG:25830', 'EPSG:4326', [finX, finY]);
-	}
-	
-	// el formato de salida es [minX, minY, maxX, maxY] order	
-	return [iniX, finY, finX, iniY];
-}
-
-function getCellBlockBindings(pars, cellblock, geotype, limit, offset) {	
-	// inicializo geo para el caso del polígono
-	let geo = null;
-	if (geotype === "polygon") {	
-		// extraigo el wkt de la geometría y la paso a GeoJSON
-		geo = wkt.parse(pars.polygon);
-		// detecto fallo del parseo
-		if (geo == null) {
-			const err = new Error("The polygon in the parameters is not a valid WKT geometry");
-			err.code = 400; // fallo del cliente
-			throw err;
-		}
-		// sólo se aceptan Polygon y MultiPolygon
-		if (geo.type !== "Polygon" && geo.type !== "MultiPolygon") {
-			const err = new Error("The geometry must be a Polygon or MultiPolygon");
-			err.code = 400;
-			throw err;
-		}
-		// si isUTM es true hay que reproyectar
-		if (pars.isUTM) {
-			const project = ([x, y]) =>	proj4("EPSG:25830", "EPSG:4326", [x, y]);
-			if (geo.type === "Polygon") {
-				geo.coordinates = geo.coordinates.map(
-					ring => ring.map(project)
-				);
-			}
-			else { // MultiPolygon
-				geo.coordinates = geo.coordinates.map(
-					polygon => polygon.map(
-						ring => ring.map(project)
-					)
-				);
-			}
-		}
-		
-		//console.log(geo.coordinates);
-		
-		/* esta prueba ilustra que los resultados no son exactamente iguales si se usa un bounding box
-		// o un polígono igual al bounding box
-		// esto se debe al reproyectar las coordenadas UTM (de este grid) a WGS84
-		// hay que recordar que Turf se basa en WGS84
-		console.log("prueba POLYGON((-4 41, -3 41, -3 42, -4 42,-4 41))");
-		const piniwgs84 = [-4, 42];		
-		const pendwgs84 = [-3, 41];
-		const piniutm = proj4( 'EPSG:4326', 'EPSG:25830', piniwgs84);		
-		const pendutm = proj4( 'EPSG:4326', 'EPSG:25830', pendwgs84);
-		console.log("piniwgs84: " + piniwgs84);
-		console.log("piniutm: " + piniutm);
-		console.log("pendwgs84: " + pendwgs84);
-		console.log("pendutm: " + pendutm);
-		console.log("geo: " + geo);
-		const celdasConflictivas = [ // col  - row
-			//[0, 0],
-			//[2737, 2199],
-			[1593, 873], // ¿por qué?
-			[1582, 873],
-			[1582, 874],
-			[1583, 874],
-			[2100, 1570],
-			[2099, 1570],
-			[2099, 1569]
-		];
-		for (const celda of celdasConflictivas) {
-			const pcwgs84 = getCentroid(celda[1], celda[0], "160m", "cell", true);
-			const pcutm = getCentroid(celda[1], celda[0], "160m", "cell", false);
-			const pturfIncluded = turf.booleanPointInPolygon(pcwgs84, geo);
-			const bboxIncluded = pcutm[0] > piniutm[0] && pcutm[1] < piniutm[1] && pcutm[0] < pendutm[0] && pcutm[1] > pendutm[1];
-			console.log(" -> evaluando celda " + celda);
-			console.log("pcwgs84: " + pcwgs84);
-			console.log("pcutm: " + pcutm);
-			console.log("pturfIncluded: " + pturfIncluded);
-			console.log("bboxIncluded: " + bboxIncluded);
-		}*/
-	}
+	// parseo el polígono una sola vez (lanza un error 400 si no es válido)
+	const geo = geotype === "polygon"? geometry.parsePolygonWKT(pars.polygon) : null;
 	
 	// inicializo bindings y paginación	
 	const bindings = [];
@@ -256,97 +119,30 @@ function getCellBlockBindings(pars, cellblock, geotype, limit, offset) {
 	// itero por cada grid válido
 	const valgrids = Object.keys(gridVarRasterPars(pars, true));
 	for (const grid of valgrids) {
+		const gconf = dlc.config.gridConfigs[grid];
 		if (geotype === "point") {
-			const [row, col] = getRowCol(pars.lng, pars.lat, pars.isUTM, grid, cellblock);
+			const [row, col] = geometry.rowColOfPoint(gconf, cellblock, pars.lng, pars.lat, srcCRS);
 			// sólo guardo si resultado válido
 			if (row != null && col != null)
 				bindings.push(getCellBlockBinding(cellblock, { grid, [keyr]: row, [keyc]: col } ));
-		} // if point
-		else {
-			// declaro variables
-			let rowini, colini, rowfin, colfin;
-			// extraigo valores para cada caso
-			if (geotype === "box") {
-				// obtengo la columna y fila de los dos extremos
-				[rowini, colini] = getRowCol(pars.west, pars.north, pars.isUTM, grid, cellblock);
-				[rowfin, colfin] = getRowCol(pars.east, pars.south, pars.isUTM, grid, cellblock);
-			
-				// en modo celda me aseguro de que el centroide cae dentro
-				// en modo bloque no hago esta comprobación, me basta con que toque
-				if (cellblock === "cell" &
-						rowini != null && colini != null && rowfin != null && colfin != null) {
-					// ajuste para que el centroide ini caiga dentro del box del usuario
-					// NOTA: importante que los parámetros y el centroide estén en las mismas unidades
-					const [ciniX, ciniY] = getCentroid(rowini, colini, grid, cellblock, !pars.isUTM);
-					//console.log(ciniX, ciniY);
-					//console.log(pars.west, pars.north);	
-					if (pars.north < ciniY)
-						rowini++;
-					if (pars.west > ciniX)
-						colini++;
-					// ajuste para que el centroide fin caiga dentro del box del usuario
-					const [cfinX, cfinY] = getCentroid(rowfin, colfin, grid, cellblock, !pars.isUTM);
-					if (pars.south > cfinY)
-						rowfin--;
-					if (pars.east < cfinX)
-						colfin--;
-				}
-				//console.log("TOTAL BINDINGS: " + (rowfin - rowini + 1) * (colfin - colini + 1) );
-				
-			}  // box: ya tengo ajustadas rowini, colini, rowfin, colfin
-			else if (geotype === "polygon") {
-				// extraigo el bbox del polígono
-				// BBox bbox extent in [minX, minY, maxX, maxY] order
-				// NOTA: turf siempre trabaja con GeoJSON
-				const bbox = turf.bbox(geo);
-				// obtengo la columna y fila de los dos extremos (en GeoJSON)
-				[rowini, colini] = getRowCol(bbox[0], bbox[3], false, grid, cellblock);
-				[rowfin, colfin] = getRowCol(bbox[2], bbox[1], false, grid, cellblock);
-			}
-			
-			//console.log("grid: ", grid, " cellblock: ", cellblock); // 
-			//console.log("colini", colini, "rowini", rowini); // 
-			//console.log("colfin", colfin, "rowfin", rowfin); // 
-				
-			// sólo itero sobre el bbox si cumple condiciones
-			if (rowini == null || colini == null || rowfin == null || colfin == null || 
-					colini > colfin || rowini > rowfin)
-				continue;
-			
-			// itero sobre el bbox para guardar los bindings
-			for (let r = rowini; r <= rowfin; r++) {
-				for (let c = colini; c <= colfin; c++) {
-					// comprobación polygon
-					if (geotype === "polygon") {
-						if (cellblock === "cell") {
-							// en modo celda compruebo que el centroide caiga dentro del polígono
-							const cent = getCentroid(r, c, grid, cellblock, true); // con coordenadas WGS84
-							const turfIncludes = turf.booleanPointInPolygon(cent, geo);					
-							//console.log("r: " + r + " - c:" + c + " - dentro: "+pturfIncluded);
-							if (!turfIncludes)
-								continue; // no está dentro, siguiente elemento
-						}
-						else if (cellblock === "block") {
-							// en modo bloque la comprobación es que éste se interseque con el polígono
-							const bbbox = getCellBlockBbox(r, c, grid, cellblock, true); // con coordenadas WGS84
-							const bpoly = turf.bboxPolygon(bbbox);			
-							const turfIntersects = turf.booleanIntersects(bpoly, geo);
-							if (!turfIntersects)
-								continue; // no interseca, siguiente elemento
-						}
-					}
-					// sólo guardo el binding pasado el offset
-					if (bindex >= offset) {
-						bindings.push(getCellBlockBinding(cellblock, { grid, [keyr]: r, [keyc]: c } ));
-						// si he llegado al límite, devuelvo lo que tenga
-						if (bindings.length >= limit)
-							return bindings;
-					}
-					// incremento índice
-					bindex++;
-				}
-			}	
-		} // else
+			continue;
+		}
+		
+		// zona de la caja o del polígono (ya recortada a la extensión de la malla)
+		const zone = geotype === "box"?
+			geometry.boxZone(gconf, cellblock, pars, srcCRS)
+			: geometry.polygonZone(gconf, cellblock, geo, srcCRS);
+		
+		// paginación: me salto de golpe los elementos anteriores al offset
+		const skip = Math.min(zone.ncells, Math.max(0, offset - bindex));
+		bindex += skip;
+		for (const cell of geometry.zoneCells(zone, skip)) {
+			bindings.push(getCellBlockBinding(cellblock, { grid, [keyr]: cell.row, [keyc]: cell.column } ));
+			// si he llegado al límite, devuelvo lo que tenga
+			if (bindings.length >= limit)
+				return bindings;
+			bindex++;
+		}
 	} // for grids
 	
 	return bindings;
