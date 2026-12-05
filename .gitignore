@@ -9,6 +9,7 @@ rasters/
 # Configuración local con credenciales (se publican plantillas *.example)
 data/config.js
 data/users.json
+data/users.json.bak
 
 # Notas de pruebas locales
 docs/
