@@ -1,11 +1,42 @@
 const wcc = require('../data/worldClimConfig.json');
-const sparqlClient = require('./sparqlClient');
 const rasterManager = require('./rasterManager');
 const mustache = require('mustache');
-const logger = require('./logger'); // para el logging
-
+const logger = require('./logger');
 const wkt = require('wkt');
 const turf = require('@turf/turf');
+
+const ELEMENT_BINDING_CONFIGS = Object.freeze({
+  // Celdas
+  cellofpoint:                ["grid", "cell", "point"],
+  cellofpointGEO:             ["grid", "cell", "point"],
+  cellsinbox:                 ["grid", "cell", "box"],
+  cellsinboxGEO:              ["grid", "cell", "box"],
+  cellsinpolygonGEO:          ["grid", "cell", "polygon"],
+
+  // Bloques
+  blockofpoint:               ["grid", "block", "point"],
+  blocksinbox:                ["grid", "block", "box"],
+  blocksinpolygon:            ["grid", "block", "polygon"],
+
+  // Píxeles
+  pixelsofapoint:             ["raster", "cell", "point"],
+  pixelsofapointGEO:          ["raster", "cell", "point"],
+  pixelsinbox:                ["raster", "cell", "box"],
+  pixelsinboxGEO:             ["raster", "cell", "box"],
+  pixelsinpolygonGEO:         ["raster", "cell", "polygon"],
+
+  // Teselas
+  tilesofapoint:              ["raster", "block", "point"],
+  tilesinbox:                 ["raster", "block", "box"],
+  tilesinpolygon:             ["raster", "block", "polygon"],
+
+  // Valores
+  pixelvaluesofapoint:        ["vals", "cell", "point"],
+  pixelvaluesinbox:           ["vals", "cell", "box"],
+  pixelvaluesinpolygonGEO:    ["vals", "cell", "polygon"],
+  avgpixelvaluesinbox:        ["avgvals", "cell", "box"],
+  avgpixelvaluesinpolygonGEO: ["avgvals", "cell", "polygon"]
+});
 
 async function answerQuery(endpoint, qel, pars, qinfo) {
 	// inicializo objeto a responder	
@@ -23,56 +54,46 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 	// inicializo lecturas de rasters
 	let rasterReads = 0;
 	
-	/* grid stats
-	for (const grid of wcc.config.grids) {
-		console.time(`${grid} rasterStats`);
-		const path = mustache.render(wcc.model.Cell.template.elevation.pathTemplate,
-					{ "grid" : grid } );
-		console.log("path", path);
-		const [ncells, nnodatacells, ndatacells] = await rasterManager.rasterStats(path);
-		console.timeEnd(`${grid} rasterStats`);
-		console.log(grid, "ncells", ncells, "nnodatacells", nnodatacells, "ndatacells", ndatacells);
-	}*/
-
 	//console.log(qel);
 	//console.log(pars);
 	
 	// incluyo las variables
 	for (const v of qel.variables)
 		out.head.vars.push(v);
-		
+	
 	// preparo consulta
 	// substitute parameters with mustache	
 	out.query = mustache.render(qel.template, pars);
-	// preparo los prefijos
-	out.query = sparqlClient.includePrefixes(out.query);
 	
 	// inicialización del paginado (usado en algunas consultas)
-	const limit = pars.limit? pars.limit> wcc.config.maxlimit? wcc.config.maxlimit : pars.limit : 100;
-	const offset = pars.offset? pars.offset : 0;
+	const limit = Math.min(pars.limit ?? 100, wcc.config.maxLimit);
+	const offset = pars.offset ?? 0;
 	
 	//console.log("limit", limit, "offset", offset);
 		
 	// resuelvo cada plantilla de consultas
-	if (qel.id === "cellofpoint" || qel.id === "cellofpointGEO")
-		out.results.bindings = getCellBindings(pars, "point");
-	else if (qel.id === "cellsinbox" || qel.id === "cellsinboxGEO")
-		out.results.bindings = getCellBindings(pars, "box", limit, offset);
-	else if (qel.id === "cellsinpolygonGEO")
-		out.results.bindings = getCellBindings(pars, "polygon", limit, offset);
-	else if (qel.id === "pixelsofapoint" || qel.id === "pixelsofapointGEO")
-		[out.results.bindings, rasterReads] = await getPixelBindings(pars, "point", Number.MAX_SAFE_INTEGER, 0);
-	else if (qel.id === "pixelsinbox" || qel.id === "pixelsinboxGEO")
-		[out.results.bindings, rasterReads] = await getPixelBindings(pars, "box", limit, offset);
-	else if (qel.id === "pixelsinpolygonGEO")
-		[out.results.bindings, rasterReads] = await getPixelBindings(pars, "polygon", limit, offset);
+	// bindings de cells, blocks, pixels, tiles, pixelvalues y avgpixelvalues
+	const config = ELEMENT_BINDING_CONFIGS[qel.id];
+	if (config) {
+		const [gridraster, cellblock, geotype] = config;
+		const paginated = geotype !== "point";
+		[out.results.bindings, rasterReads] = await getElementBindings(
+		    pars,
+			gridraster,
+			cellblock,
+			geotype,
+			paginated ? limit : Number.MAX_SAFE_INTEGER,
+			paginated ? offset : 0
+		);
+	}
+	// listados de grids, variables y rasters
 	else if (qel.id === "grids") {
 		// itero por cada grid
 		for (const grid of wcc.config.grids) {
 			const giri = `http://climate.gsic.uva.es/data/Grid_${grid}`;
 			// preparo el binding y guardo
 			const binding = {
-				"grid" : {  "type" : "uri", "value" : giri	}
+				grid: { type: "uri", value: giri }
 			};
 			out.results.bindings.push(binding);
 		}
@@ -83,436 +104,391 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 			const viri = `http://climate.gsic.uva.es/data/Variable_${vari}`;
 			// preparo el binding y guardo
 			const binding = {
-				"var" : { "type" : "uri", "value" : viri }
+				var: { type: "uri", value: viri }
 			};
 			out.results.bindings.push(binding);
 		}
 	}
 	else if (qel.id === "rasters") {
-		// extraigo las variables y grid válidos
-		const [pariris, paviris, varvals, gridvals] = gridVarRasterPars(pars);
-
-		//console.log("paviris", paviris);		
-		//console.log("varvals: ", varvals);
-		//console.log("gridvals: ", gridvals);
-		
-		// meto aquí las tuplas válidas
-		const rasters = [];
+		const gridrasters = gridVarRasterPars(pars);
+		for (const grid in gridrasters) {
+			for (const rel of gridrasters[grid]) {
+				const binding = {
+					raster: { type: "uri", value: rel.riri },
+					grid: {	type: "uri", value: `http://climate.gsic.uva.es/data/Grid_${grid}` },
+					var: { type: "uri",	value: `http://climate.gsic.uva.es/data/Variable_${rel.variable}` }
+				};
+				out.results.bindings.push(binding);			
+			}
+		}
+	}
 	
-		// rasters climáticos
-		if ((pars.isClimate && !pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-			for (const crel of wcc.config.climateRasters) {
-				// filtro por year si es necesario
-				if (!pars.year || (crel.startYear <= pars.year && crel.endYear >= pars.year)) {
-					// grids válidos					
-					const gvals = gridvals.filter(grid => wcc.config[crel.grids].includes(grid));
-					// variables válidas
-					const vvals = varvals.filter(vari => wcc.config[crel.vars].includes(vari));	
-					// guardo la combinación de tuplas en rasters
-					gvals.map( grid => vvals.map( variable => {
-						rasters.push([
-							mustache.render(crel.iri, { "grid" : grid, "variable" : variable }),
-							`http://climate.gsic.uva.es/data/Grid_${grid}`,
-							`http://climate.gsic.uva.es/data/Variable_${variable}`
-						]);
-					}));
-				}
-			}
-		}
-		
-		// rasters metereológicos
-		if ((!pars.isClimate && pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-			for (const wrel of wcc.config.weatherRasters) {
-				// years válidos
-				const years = Array.from({ length: wrel.endYear - wrel.startYear + 1 }, (_, i) => wrel.startYear + i);
-				const vyears = !pars.year? years : years.includes(pars.year)? [pars.year] : [];
-				// grids válidos					
-				const gvals = gridvals.filter(grid => wcc.config[wrel.grids].includes(grid));
-				// variables válidas
-				const vvals = varvals.filter(vari => wcc.config[wrel.vars].includes(vari));
-				// guardo la combinación de tuplas en rasters
-				gvals.map( grid => vvals.map( variable => vyears.map( year => {
-					rasters.push([
-						mustache.render(wrel.iri, { "grid" : grid, "variable" : variable, "year" : year }),
-						`http://climate.gsic.uva.es/data/Grid_${grid}`,
-						`http://climate.gsic.uva.es/data/Variable_${variable}`
-					]);
-				})))
-			}
-		}
-		
-		// preparo los bindings y guardo
-		for (const tupla of rasters) {
-			const binding = {
-				"raster" : { "type" : "uri", "value" : tupla[0]	},
-				"grid" : { "type" : "uri",	"value" : tupla[1] },
-				"var" : {"type" : "uri", "value" : tupla[2]	}
-			};
-			out.results.bindings.push(binding);	
-		}
-	} 
-	return [rasterReads, out];
+	return { data: out, rasterReads };
 }
 
-function getRowCol(lat, lng, grid) {
-	if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-		const gel = wcc.config.gridConfigs[grid];
-		const col = Math.min( gel.columns - 1, Math.floor( (180 + lng) / gel.cellWidth ) );
-		const row = Math.min( gel.rows - 1, Math.floor( (90 - lat) / gel.cellHeight ) );
+function getRowCol(lng, lat, grid, cellblock) {
+	// referencia a la configuración del grid
+	const gconf = wcc.config.gridConfigs[grid];
+	const endX = gconf.origin.x + gconf.columns * gconf.cell.sizeX;
+	const endY = gconf.origin.y - gconf.rows * gconf.cell.sizeY;
+	// compruebo si estoy en el rango
+	if (lng >= gconf.origin.x && lng < endX
+			&& lat <= gconf.origin.y && lat > endY) {
+		// ajusto tamaño contenedor según si es celda o bloque
+		const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
+		const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
+		//console.log("[sizeX, sizeY]: [ " + sizeX + ", " + sizeY + " ]");
+		//console.log("[row, col]: [ " + Math.floor( (gconf.origin.y - northing) / sizeY ) + ", " + Math.floor( (easting - gconf.origin.x) / sizeX ) + " ]");		
+		const numCellBlockCol = cellblock === "cell"? gconf.columns : Math.ceil( gconf.columns / gconf.block.columns );
+		const numCellBlockRow = cellblock === "cell"? gconf.rows : Math.ceil( gconf.rows / gconf.block.rows );
+		const col = Math.max(0, Math.min( numCellBlockCol - 1, Math.floor( (lng - gconf.origin.x) / sizeX ) ) );
+		const row = Math.max(0, Math.min( numCellBlockRow - 1, Math.floor( (gconf.origin.y - lat) / sizeY ) ) );
 		return [row, col];
 	}
 	else
 		return [null, null];
 }
 
-function getCentroid(row, col, grid) {
-	const gel = wcc.config.gridConfigs[grid];
-	const latcent = 90 - (row + 0.5) * gel.cellWidth;
-	const lngcent = -180 + (col + 0.5) * gel.cellHeight;
-	return [lngcent, latcent];
+// sólo voy a usarlo con celdas
+function getCentroid(row, col, grid, cellblock) {
+	const gconf = wcc.config.gridConfigs[grid];
+	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
+	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
+	const centX = gconf.origin.x + (col + 0.5) * sizeX;
+	const centY = gconf.origin.y - (row + 0.5) * sizeY;
+	return [centX, centY];
 }
 
-function getCellBindings(pars, type, limit, offset) {
-	// inicializo bindings y paginación	
-	let bindings = [];
-	let bcount = 0;
-	let bindex = -1;
+// sólo voy a usarlo con bloques para el caso polígono
+function getCellBlockBbox(row, col, grid, cellblock) {
+	const gconf = wcc.config.gridConfigs[grid];
+	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
+	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
+	let iniX = gconf.origin.x + col * sizeX;
+	let iniY = gconf.origin.y - row * sizeY;
+	let finX = gconf.origin.x + (col + 1) * sizeX;
+	let finY = gconf.origin.y - (row + 1) * sizeY;
 	
-	// itero por cada grid
-	for (const grid of wcc.config.grids) {
-		const giri = `http://climate.gsic.uva.es/data/Grid_${grid}`;
-		// el parámetro grid es opcional
-		if (!pars.grid || pars.grid === giri) {
-			if (type === "point") {
-				// obtengo la fila y columna
-				const [row, col] = getRowCol(pars.lat, pars.lng, grid);				
-				// sólo guardo si resultado válido
-				if (col)
-					bindings.push(getCellBinding(grid, row, col));
-			}
-			else {				
-				// declaro vars
-				let rowini, colini, rowfin, colfin, geo;
-				// extraigo valores para cada caso
-				if (type === "box") {
-					// obtengo la columna y fila de los dos extremos
-					[rowini, colini] = getRowCol(pars.north, pars.west, grid);
-					[rowfin, colfin] = getRowCol(pars.south, pars.east, grid);
-					
-					// sólo sigo si las coordenadas tienen sentido
-					if (colini && colfin) {
-						// ajuste para que el centroide ini caiga dentro
-						const [cinilng, cinilat] = getCentroid(rowini, colini, grid);
-						if (pars.north < cinilat)
-							rowini++;
-						if (pars.west > cinilng)
-							colini++;					
-						// ajuste para que el centroide fin caiga dentro
-						const [cfinlng, cfinlat] = getCentroid(rowfin, colfin, grid);
-						if (pars.south > cfinlat)
-							rowfin--;
-						if (pars.east < cfinlng)
-							colfin--;
-					}				
-				}  // box: ya tengo ajustadas rowini, colini, rowfin, colfin
-				else if (type === "polygon") {
-					// extraigo el wkt de la geometría y la paso a GeoJSON
-					geo = wkt.parse(pars.polygon);
-					if (geo == null) { // fallo del parseo 
-						const err = new Error("The polygon in the parameters is not a valid WKT geometry");
-						err.code = 400; // fallo del cliente
-						throw err;
-					}
-					// extraigo el bbox del polígono
-					// BBox bbox extent in [minX, minY, maxX, maxY] order
-					const bbox = turf.bbox(geo);
-					// obtengo la columna y fila de los dos extremos		
-					[rowini, colini] = getRowCol(bbox[3], bbox[0], grid);
-					[rowfin, colfin] = getRowCol(bbox[1], bbox[2], grid);
-				}
-				
-				//console.log("colini", colini, "rowini", rowini);
-				//console.log("colfin", colfin, "rowfin", rowfin);
-				
-				// itero sobre el bbox si cumple condiciones
-				if (colini && colfin && colini <= colfin && rowini <= rowfin) {
-					for (let r = rowini; r <= rowfin; r++) {
-						for (let c = colini; c <= colfin; c++) {
-							// comprobación polygon
-							if (type === "polygon") {
-								const cent = getCentroid(r, c, grid);
-								if (!turf.booleanPointInPolygon(cent, geo))
-									continue; // no está dentro, siguiente elemento
-							}
-							// incremento índice
-							bindex++;
-							// sólo guardo el binding pasado el offset
-							if (bindex >= offset) {
-								bindings.push(getCellBinding(grid, r, c));
-								// binding guardado
-								bcount++;
-								// si he llegado al límite, devuelvo lo que tenga
-								if (bcount >= limit)
-									return bindings;
-							}
-						}
-					}
-				} // if bbox
-			} 
+	// el formato de salida es [minX, minY, maxX, maxY] order	
+	return [iniX, finY, finX, iniY];
+}
+
+// nov-26: NUEVO
+async function getElementBindings(pars, gridraster, cellblock, geotype, limit, offset) {
+	// inicializo geo para el caso del polígono
+	let geo = null;
+	if (geotype === "polygon") {	
+		// extraigo el wkt de la geometría y la paso a GeoJSON
+		geo = wkt.parse(pars.polygon);
+		// detecto fallo del parseo
+		if (geo == null) {
+			const err = new Error("The polygon in the parameters is not a valid WKT geometry");
+			err.code = 400; // fallo del cliente
+			throw err;
+		}
+		// sólo se aceptan Polygon y MultiPolygon
+		if (geo.type !== "Polygon" && geo.type !== "MultiPolygon") {
+			const err = new Error("The geometry must be a Polygon or MultiPolygon");
+			err.code = 400;
+			throw err;
 		}
 	}
-	return bindings;
-}
-function getCellBinding(grid, row, col) {
-	return {
-		"cell" : { "type" : "uri", "value" : `http://climate.gsic.uva.es/data/Cell_${grid}_r${row}c${col}` },
-		"grid" : { "type" : "uri", "value" : `http://climate.gsic.uva.es/data/Grid_${grid}` }	
-	}
-}
-
-
-async function getPixelBindings(pars, type, limit, offset) {
-	// inicializo bindings y paginación	
-	let bindings = [];
+	
+	// inicializo bindings, bindex (paginación)	y rasterReads
+	const bindings = [];
+	let bindex = 0;
 	let rasterReads = 0;
-	let bcount = 0;
-	let bindex = -1;
 	
-	// proceso los parámetros para los píxeles
-	const [pariris, paviris, varvals, gridvals] = gridVarRasterPars(pars);
-
-	//console.log("pariris", pariris);
-	//console.log("paviris", paviris);		
-	//console.log("varvals: ", varvals);
-	//console.log("gridvals: ", gridvals);
+	//console.log("limit", limit, "offset", offset);
 	
-	// meto aquí las tuplas válidas
-	const pixels = [];
+	// preparo las claves
+	const [keyr, keyc] = cellblock === "cell"? ["row", "column"]
+		: ["blockRow", "blockColumn"];
+		
+	// obtengo los rasters posibles agrupados por grid válidos
+	const gridrasters = gridVarRasterPars(pars, gridraster);
 	
 	// itero por cada grid válido
-	gridvalsLoop: for (const grid of gridvals) {
-		const giri = `http://climate.gsic.uva.es/data/Grid_${grid}`;	
+	for (const grid in gridrasters) {
+		// lote de rasters del grid
+		const rasters = gridrasters[grid];
+		
 		// declaro vars
-		let rowini, colini, rowfin, colfin, geo;
+		let rowini, colini, rowfin, colfin;
 		
 		// extraigo valores para cada caso
-		if (type === "point") {
-			[rowini, colini] = getRowCol(pars.lat, pars.lng, grid);
+		if (geotype === "point") {
+			[rowini, colini] = getRowCol(pars.lng, pars.lat, grid, cellblock);
 			rowfin = rowini;
 			colfin = colini;
 		}
-		else if (type === "box") {
+		else if (geotype === "box") {
 			// obtengo la columna y fila de los dos extremos
-			[rowini, colini] = getRowCol(pars.north, pars.west, grid);
-			[rowfin, colfin] = getRowCol(pars.south, pars.east, grid);
-			
-			// sólo sigo si las coordenadas tienen sentido
-			if (colini && colfin) {
-				// ajuste para que el centroide ini caiga dentro
-				const [cinilng, cinilat] = getCentroid(rowini, colini, grid);
-				if (pars.north < cinilat)
+			[rowini, colini] = getRowCol(pars.west, pars.north, grid, cellblock);
+			[rowfin, colfin] = getRowCol(pars.east, pars.south, grid, cellblock);
+			// en modo celda me aseguro de que el centroide cae dentro
+			// en modo bloque no hago esta comprobación, me basta con que toque
+			if (cellblock === "cell" &&
+					rowini != null && colini != null && rowfin != null && colfin != null) {
+				// ajuste para que el centroide ini caiga dentro del box del usuario
+				const [ciniX, ciniY] = getCentroid(rowini, colini, grid, cellblock);
+				//console.log(ciniX, ciniY);
+				//console.log(pars.west, pars.north);	
+				if (pars.north < ciniY)
 					rowini++;
-				if (pars.west > cinilng)
-					colini++;					
-				// ajuste para que el centroide fin caiga dentro
-				const [cfinlng, cfinlat] = getCentroid(rowfin, colfin, grid);
-				if (pars.south > cfinlat)
+				if (pars.west > ciniX)
+					colini++;
+				// ajuste para que el centroide fin caiga dentro del box del usuario
+				const [cfinX, cfinY] = getCentroid(rowfin, colfin, grid, cellblock);
+				if (pars.south > cfinY)
 					rowfin--;
-				if (pars.east < cfinlng)
+				if (pars.east < cfinX)
 					colfin--;
-			}				
+			}		
 		}  // box: ya tengo ajustadas rowini, colini, rowfin, colfin
-		else if (type === "polygon") {
-			// extraigo el wkt de la geometría y la paso a GeoJSON
-			geo = wkt.parse(pars.polygon);
-			if (geo == null) { // fallo del parseo 
-				const err = new Error("The polygon in the parameters is not a valid WKT geometry");
-				err.code = 400; // fallo del cliente
-				throw err;
-			}
+		else if (geotype === "polygon") {
 			// extraigo el bbox del polígono
 			// BBox bbox extent in [minX, minY, maxX, maxY] order
+			// NOTA: turf siempre trabaja con GeoJSON
 			const bbox = turf.bbox(geo);
-			// obtengo la columna y fila de los dos extremos		
-			[rowini, colini] = getRowCol(bbox[3], bbox[0], grid);
-			[rowfin, colfin] = getRowCol(bbox[1], bbox[2], grid);
+			// obtengo la columna y fila de los dos extremos (en GeoJSON)
+			[rowini, colini] = getRowCol(bbox[0], bbox[3], grid, cellblock);
+			[rowfin, colfin] = getRowCol(bbox[2], bbox[1], grid, cellblock);
 		}
 		
-		//console.log("colini", colini, "rowini", rowini);
-		//console.log("colfin", colfin, "rowfin", rowfin);
+		// sólo itero sobre el bbox si cumple condiciones
+		if (rowini == null || colini == null || rowfin == null || colfin == null || 
+				colini > colfin || rowini > rowfin)
+			continue;
 		
-		// itero sobre el bbox si cumple condiciones
-		if (colini && colfin && colini <= colfin && rowini <= rowfin) {
-			// compruebo si existen los rasters correspondientes y leo en tal caso
-			const rows = [];
-			const cols = [];			
-			for (let r = rowini; r <= rowfin; r++) {
-				for (let c = colini; c <= colfin; c++) {
-					rows.push(r);
-					cols.push(c);
-				}
-			}
-			let cpixels = [];
-			let wpixels = [];
-			
-			//console.log(rows);
-			//console.log(cols);
+		// para los casos vals y avgvals
+		const cells = [];
 		
-			// lectura rasters climáticos
-			if ((pars.isClimate && !pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-				for (const crel of wcc.config.climateRasters) {
-					// variables válidas
-					const vvals = varvals.filter(vari => wcc.config[crel.vars].includes(vari));
-					// compruebo que encaje todo
-					if ( (!pars.year || (crel.startYear <= pars.year && crel.endYear >= pars.year))
-							&& wcc.config[crel.grids].includes(grid)
-							&& vvals.length > 0) {
-						// leo del ráster climático
-						const path = mustache.render(crel.pathCheckTemplate, { "grid" : grid } );
-						cpixels = await rasterManager.getPixels(path, rows, cols);
-						rasterReads++;
-						//console.log("cpixels: ")
-						//console.log(cpixels);
-					}
-				}
-			}
-							
-			// lectura rasters metereológicos
-			if ((!pars.isClimate && pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-				for (const wrel of wcc.config.weatherRasters) {
-					// years válidos
-					const years = Array.from({ length: wrel.endYear - wrel.startYear + 1 }, (_, i) => wrel.startYear + i);
-					const vyears = !pars.year? years : years.includes(pars.year)? [pars.year] : [];
-					// variables válidas
-					const vvals = varvals.filter(vari => wcc.config[wrel.vars].includes(vari));
-					// compruebo que encaje todo
-					if ( vyears.length > 0 && vvals.length > 0 && wcc.config[wrel.grids].includes(grid) ) {
-						// leo del ráster metereológico
-						const path = mustache.render(wrel.pathCheckTemplate, { "grid" : grid } );
-						wpixels = await rasterManager.getPixels(path, rows, cols);
-						rasterReads++;						
-						//console.log("wpixels: ")
-						//console.log(wpixels);
-					}
-				}
-			}
-			
-			// itero sobre las celdas			
-			for (let r = rowini; r <= rowfin; r++) {
-				for (let c = colini; c <= colfin; c++) {
-					// comprobación polygon
-					if (type === "polygon") {
-						const cent = getCentroid(r, c, grid);
-						if (!turf.booleanPointInPolygon(cent, geo))
+		// itero sobre el bbox para guardar los bindings
+		// o para obtener las celdas del caso con valores
+		for (let r = rowini; r <= rowfin; r++) {
+			for (let c = colini; c <= colfin; c++) {
+				// comprobación polygon
+				if (geotype === "polygon") {
+					if (cellblock === "cell") {
+						// en modo celda compruebo que el centroide caiga dentro del polígono
+						const cent = getCentroid(r, c, grid, cellblock);
+						const turfIncludes = turf.booleanPointInPolygon(cent, geo);					
+						//console.log("r: " + r + " - c:" + c + " - dentro: "+pturfIncluded);
+						if (!turfIncludes)
 							continue; // no está dentro, siguiente elemento
 					}
-					
-					// iri de la celda				
-					const ciri = `http://climate.gsic.uva.es/data/Cell_${grid}_${r}_${c}`;
-					
-					// cálculo el índice para el píxel
-					const ind = (r - rowini) * (1 + colfin - colini) + (c - colini);
-					//console.log("ind: " + ind);
-					//console.log(" - cpixel: " + cpixels[ind]);
-					//console.log(" - wpixel: " + wpixels[ind]);
-					//console.log(" - bcount: " + bcount);
-					
-					// píxeles climáticos
-					if ((pars.isClimate && !pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-						for (const crel of wcc.config.climateRasters) {
-							// variables válidas
-							const vvals = varvals.filter(vari => wcc.config[crel.vars].includes(vari));
-							// compruebo que encaje todo
-							if ( (!pars.year || (crel.startYear <= pars.year && crel.endYear >= pars.year))
-									&& wcc.config[crel.grids].includes(grid)
-									&& vvals.length > 0
-									&& cpixels[ind] != null) {
-								// itero sobre las variables válidas
-								for (const variable of vvals) {
-									const viri = `http://climate.gsic.uva.es/data/Variable_${variable}`;
-									const riri = mustache.render(crel.iri, { "grid" : grid, "variable" : variable });
-									const piri = mustache.render(crel.pixelIri, 
-										{ "grid" : grid, "variable" : variable, "row" : r, "column" : c });
-									// tengo en cuenta si pide un raster o una variable concretos
-									if ( (!pars.raster || pariris.includes(riri)) 
-											&& (!pars.var || paviris.includes(viri)) ) {
-										// incremento índice
-										bindex++;
-										// sólo guardo el binding pasado el offset
-										if (bindex >= offset) {
-											pixels.push( [ piri, riri, viri, ciri, giri ] );
-											// binding guardado
-											bcount++;
-											// si he llegado al límite retorno
-											if (bcount >= limit)
-												break gridvalsLoop;
-										}
-									}
-								}
-							}
-						}
-					}					
-					
-					// píxeles metereológicos
-					if ((!pars.isClimate && pars.isWeather) || (!pars.isClimate && !pars.isWeather)) {
-						for (const wrel of wcc.config.weatherRasters) {
-							// years válidos
-							const years = Array.from({ length: wrel.endYear - wrel.startYear + 1 }, (_, i) => wrel.startYear + i);
-							const vyears = !pars.year? years : years.includes(pars.year)? [pars.year] : [];
-							// variables válidas
-							const vvals = varvals.filter(vari => wcc.config[wrel.vars].includes(vari));
-							// compruebo que encaje todo
-							if ( vyears.length > 0 && vvals.length > 0 
-									&& wcc.config[wrel.grids].includes(grid)
-									&& wpixels[ind] != null) {							
-								// itero sobre las variables válidas
-								for (const variable of vvals) {
-									const viri = `http://climate.gsic.uva.es/data/Variable_${variable}`;
-									// itero sobre los años
-									for (const year of vyears) {									
-										const riri = mustache.render(wrel.iri, { "grid" : grid, "variable" : variable, "year" : year });
-										const piri = mustache.render(wrel.pixelIri, 
-											{ "grid" : grid, "variable" : variable, "row" : r, "column" : c, "year" : year });
-										// tengo en cuenta si pide un raster o una variable concretos
-										if ( (!pars.raster || pariris.includes(riri)) 
-												&& (!pars.var || paviris.includes(viri)) ) {													
-											// incremento índice
-											bindex++;
-											// sólo guardo el binding pasado el offset
-											if (bindex >= offset) {
-												pixels.push( [ piri, riri, viri, ciri, giri ] );
-												// binding guardado
-												bcount++;
-												// si he llegado al límite retorno
-												if (bcount >= limit)
-													break gridvalsLoop;
-											}
-										}		
-									}									
-								}
-							}
-						}
-					} // píxeles metereológicos
+					else if (cellblock === "block") {
+						// en modo bloque la comprobación es que éste se interseque con el polígono
+						const bbbox = getCellBlockBbox(r, c, grid, cellblock); // con coordenadas WGS84
+						const bpoly = turf.bboxPolygon(bbbox);			
+						const turfIntersects = turf.booleanIntersects(bpoly, geo);
+						if (!turfIntersects)
+							continue; // no interseca, siguiente elemento
+					}
 				}
-			} // loop celdas		
-		} // cumple condiciones
-	} // gridvalsLoop
-	
-	// preparo los bindings y guardo								
-	for (const tupla of pixels) {
-		const binding = {
-			"pixel" : { "type" : "uri", "value" : tupla[0]	},
-			"raster" : { "type" : "uri",	"value" : tupla[1] },
-			"var" : {"type" : "uri", "value" : tupla[2]	},
-			"cell" : { "type" : "uri",	"value" : tupla[3] },
-			"grid" : {"type" : "uri", "value" : tupla[4] }
-		};
-		bindings.push(binding);	
-	}
-	
-	// devuelvo el resultado
+				
+				// caso vals y avgvals
+				if (gridraster === "vals" || gridraster === "avgvals") {
+					cells.push( { row: r, column: c } );
+					continue;
+				}
+			
+				// voy con los bindings	 de los otros casos
+								
+				if (gridraster === "grid") { // modo grid
+					// sólo guardo el binding pasado el offset
+					if (bindex >= offset) {
+						bindings.push(getGridBinding( { grid, cellblock, [keyr]: r, [keyc]: c } ));
+						// si he llegado al límite, devuelvo lo que tenga
+						if (bindings.length >= limit)
+							return [bindings, rasterReads];
+					}
+					// incremento índice
+					bindex++;
+				}
+				else if (gridraster === "raster") { // modo raster
+					for (const rasterel of rasters) {
+						// sólo guardo el binding pasado el offset
+						if (bindex >= offset) {
+							bindings.push( getRasterBinding( rasterel.rconf,
+								{ grid, cellblock, [keyr]: r, [keyc]: c, riri: rasterel.riri, year: rasterel.year,
+								variable: rasterel.variable, pixeltile: cellblock === "cell"? "pixel" : "tile" }
+							) );
+							// si he llegado al límite, devuelvo lo que tenga
+							if (bindings.length >= limit)
+								return [bindings, rasterReads];
+						}
+						// incremento índice
+						bindex++;
+					}
+				}
+			}
+		}
+		
+		// si no hay celdas, nada que hacer
+		if (cells.length === 0)
+			continue;
+			
+		//// CONSULTAS DE VALORES DEL RASTER
+		if (gridraster === "vals" || gridraster === "avgvals") {
+			// obtengo cuántos bindings por raster-mes
+			const nbindings = gridraster === "vals"? cells.length : 1;
+			
+			// itero por los rasters del grid
+			for (const rasterel of rasters) {
+				// analizo la variable para extraer los meses
+				const varConfig = wcc.config.varConfigs[rasterel.variable];
+				if (!varConfig)
+					throw new Error(`Missing variable configuration for ${rasterel.variable}`);
+				const meses = varConfig.yearVar? [ "00" ] : wcc.config.months;				
+				// preparo pathpars para las posibles lecturas del raster
+				const pathpars = { grid: grid };
+				if (rasterel.type === "climate")
+					pathpars.varConfig = varConfig;
+				else {
+					pathpars.variable = rasterel.variable;
+					pathpars.year = rasterel.year;
+					pathpars.decade = wcc.config.decades.find(dec => dec.start <= rasterel.year && dec.end >= rasterel.year);				
+				}				
+				// itero sobre los meses
+				for (const mes of meses) {				
+					// compruebo si me puedo ahorrar la lectura
+					const nextBindex = bindex + nbindings;
+					if (nextBindex <= offset) {
+						bindex += nbindings;
+						continue;				
+					}
+					
+					// extraigo el path
+					pathpars.month = mes;					
+					const path = mustache.render(rasterel.rconf.pathTemplate, pathpars);
+					// leo la ventana
+					const vrequest = { rowini, colini, rowfin, colfin };
+					const vout = await rasterManager.readWindow(path, vrequest);					
+					rasterReads++;
+					
+					// ajuste redondeo
+					const ndecs = rasterManager.numDecimals(vout.scale);
+					const dataType = String(vout.dataType).toLowerCase();
+					const isFloat = dataType === "float32" || dataType === "float64";
+					const redondear = !isFloat && ndecs > 0;
+					const datatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : ndecs === 0? 
+						"http://www.w3.org/2001/XMLSchema#integer" : "http://www.w3.org/2001/XMLSchema#decimal";
+					const avgDatatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : "http://www.w3.org/2001/XMLSchema#decimal";
+					
+					// inicializo contadores para caso "avgvals"
+					let sum = 0;
+					let valreads = 0;
+					
+					for (const cell of cells) {
+						// recupero el valor
+						const val = getPixelValue(vout, cell, redondear, ndecs);
+						if (gridraster === "vals") {
+							// sólo guardo el binding pasado el offset
+							if (bindex >= offset) {
+								bindings.push( getValueBinding( rasterel.rconf,
+									{ grid, variable: rasterel.variable, 
+										val, datatype, valout: "value", 
+										row: cell.row, column: cell.column, 
+										riri: rasterel.riri, year: rasterel.year, month: mes }
+								) );
+								// si he llegado al límite, devuelvo lo que tenga
+								if (bindings.length >= limit)
+									return [bindings, rasterReads];
+							}
+							// incremento índice
+							bindex++;
+						}
+						else { // "avgvals"
+							// acumulo si no es null
+							if (val != null) {
+								sum += val;
+								valreads++;
+							}
+						}
+					}
+					// binding para "avgvals"					
+					if (gridraster === "avgvals") {
+						// sólo guardo el binding pasado el offset
+						if (bindex >= offset) {
+							// preparo el promedio
+							let avg = valreads === 0? null : sum / valreads;
+							if (avg != null && redondear)
+								avg = Number(avg.toFixed(ndecs));						
+							bindings.push( getValueBinding( rasterel.rconf,
+								{ grid, variable: rasterel.variable, 
+									val: avg, datatype: avgDatatype, valout: "avgval", ncells: cells.length,
+									riri: rasterel.riri, year: rasterel.year, month: mes }
+							) );
+							// si he llegado al límite, devuelvo lo que tenga
+							if (bindings.length >= limit)
+								return [bindings, rasterReads];
+						}
+						// incremento índice
+						bindex++;					
+					}
+				}
+			}		
+		}
+		
+	} // for grids
+
 	return [bindings, rasterReads];
 }
+function getGridBinding(objb) {
+	const gconf = wcc.config.gridConfigs[objb.grid];
+	const cellblocktemp = gconf[objb.cellblock + "Template"];
+	return {
+		[objb.cellblock] : { "type" : "uri", "value" : mustache.render(cellblocktemp, objb) },
+		"grid" : { "type" : "uri", "value" : `http://climate.gsic.uva.es/data/Grid_${objb.grid}` }	
+	}
+}
+function getRasterBinding(rconf, objb) {
+	const pixeltiletemp = rconf[objb.pixeltile + "Template"];
+	const cellblocktemp = rconf[objb.cellblock + "Template"];
+	return {
+		[objb.pixeltile] : { "type" : "uri", "value" : mustache.render(pixeltiletemp, objb) },
+		"raster" : { "type" : "uri", "value" : objb.riri },
+		"var" : {"type" : "uri", "value" : mustache.render(rconf.varTemplate, objb) },
+		[objb.cellblock] : { "type" : "uri", "value" : mustache.render(cellblocktemp, objb) },
+		"grid" : {"type" : "uri", "value" : mustache.render(rconf.gridTemplate, objb) }
+	}
+}
+function getValueBinding(rconf, objb) {
+	return {
+		...( objb.val != null && 
+			{ [objb.valout]: { type: "literal", datatype: objb.datatype, value: String(objb.val) } } ),
+		...( objb.month != null && objb.month !== "00" && 
+			{ month: { type: "literal", datatype: "http://www.w3.org/2001/XMLSchema#gMonth", value: `--${objb.month}` } } ),
+		...( objb.ncells != null && 
+			{ ncells: { type: "literal", datatype: "http://www.w3.org/2001/XMLSchema#integer", value: String(objb.ncells) } } ),
+		...( objb.ncells == null && 
+			{ pixel: { type: "uri", value: mustache.render(rconf.pixelTemplate, objb) } } ),
+		raster: { type: "uri", value: objb.riri },
+		var: { type: "uri", value: mustache.render(rconf.varTemplate, objb) },
+		...( objb.ncells == null && 
+			{ cell : { type: "uri", value: mustache.render(rconf.cellTemplate, objb) } } ),
+		grid : { type: "uri", value: mustache.render(rconf.gridTemplate, objb) }
+	};
+}
+function getPixelValue(vout, cell, redondear, ndecs) {
+	const ind = vout.width * (cell.row - vout.row) + cell.column - vout.column;
+	const storedValue = vout.values[ind];
+	if (rasterManager.isNoData(storedValue, vout.nodata))
+		return null;
+	const physicalValue = storedValue * vout.scale + vout.offset;
+	// Evitamos devolver Infinity o NaN si el raster
+	// estuviese dañado o tuviese metadatos inválidos
+	if (Number.isFinite(physicalValue)) {
+		// aplicamos el redondeo si hace falta
+		return redondear? Number(physicalValue.toFixed(ndecs)) : physicalValue;
+	}
+	return null;
+}
+
+
+/* TODO: versión anterior
 
 function gridVarRasterPars(pars) {
 	// inicialización regex rasters y variables
@@ -520,8 +496,8 @@ function gridVarRasterPars(pars) {
 	const vre = new RegExp(wcc.model.Variable.regex);
 
 	// primero extraigo como arrays los rasters y variables de los parámetros
-	let pariris = pars.raster? Array.isArray(pars.raster)? pars.raster : [ pars.raster ] : [];
-	let paviris = pars.var? Array.isArray(pars.var)? pars.var : [ pars.var ] : [];
+	let pariris = pars.raster == null ? [] : [].concat(pars.raster);
+	let paviris = pars.var == null ? [] : [].concat(pars.var);
 	// además, estas IRIs deben pasar los regex correspondientes
 	// así nos aseguramos de que los parámetros pasados son buenos
 	pariris = pariris.filter( riri => riri.match(rre) );
@@ -533,12 +509,12 @@ function gridVarRasterPars(pars) {
 	
 	// limito los pariris por isClimate
 	if (pars.isClimate) 
-		pariris = pariris.filter( riri => wcc.config.climateRasters.some(crel => riri.endsWith("_c" + crel.startYear + "-" + crel.endYear)) );
+		pariris = pariris.filter( riri => Object.values(wcc.config.climateRasters).some(crel => riri.endsWith("_c" + crel.startYear + "-" + crel.endYear)) );
 	
 	// limito los pariris por isWeather
 	if (pars.isWeather) {
-		const sy = wcc.config.weatherRasters[0].startYear;
-		const ey = wcc.config.weatherRasters[0].endYear;
+		const sy = wcc.config.weatherRasters.startYear;
+		const ey = wcc.config.weatherRasters.endYear;
 		const years = Array.from({ length: ey - sy + 1 }, (_, i) => sy + i);
 		pariris = pariris.filter( riri => years.some( year => riri.endsWith("_w"+year) ) );
 	}
@@ -549,7 +525,8 @@ function gridVarRasterPars(pars) {
 		// rasters metereológicos
 		patronesFinales.push("_w"+pars.year); 
 		 // rasters climáticos
-		for (const crel of wcc.config.climateRasters) { 
+		for (const key in wcc.config.climateRasters) { 
+			const crel = wcc.config.climateRasters[key];
 			if (crel.startYear <= pars.year && crel.endYear >= pars.year)
 				patronesFinales.push("_c" + crel.startYear + "-" + crel.endYear);
 		}
@@ -580,6 +557,190 @@ function gridVarRasterPars(pars) {
 	}
 
 	return [pariris, paviris, varvals, gridvals];
+}*/
+
+
+
+/**
+ * Devuelve los rásteres compatibles agrupados por grid.
+ *
+ * {
+ *   "10m": [
+ *     { riri: "..._w2020", var: "tmax", year: 2020 },
+ *     { riri: "..._c1961-1990", var: "prec" }
+ *   ]
+ * }
+ */
+function gridVarRasterPars(pars, gridraster) {
+	// isClimate e isWeather son  excluyentes
+	if (pars.isClimate === true && pars.isWeather === true)
+		return {};
+
+	const rasterProvided = pars.raster != null;
+	const gridProvided = pars.grid != null;
+	const varProvided = pars.var != null;
+
+	// extraigo el grid solicitado
+	const requestedGrid = gridProvided
+		? regexValues(pars.grid, wcc.model.Grid.regex)?.[0]
+		: null;
+	// aparte de iri válida, grid debe existir en la config
+	if (gridProvided && (requestedGrid == null || !wcc.config.grids.includes(requestedGrid)))
+		return {};
+
+	// si sólo se solicitan grids, devuelvo aquí el resultado
+	if (gridraster === "grid") {
+		if (requestedGrid != null)
+			return { [requestedGrid]: {} };
+		// no se indicó grid: devuelvo todos los grids disponibles
+		return Object.fromEntries(
+			Array.from(wcc.config.grids, grid => [grid, {}])
+		);
+	}
+	
+	// extraigo las variables solicitadas
+	let requestedVars = null;
+	if (varProvided) {
+		requestedVars = new Set();
+		for (const viri of toArray(pars.var)) {
+			const variable = regexValues(viri, wcc.model.Variable.regex)?.[0];
+			if (variable != null)
+				requestedVars.add(variable);
+		}
+		// Se indicó pars.var, pero ninguna IRI era válida
+		if (requestedVars.size === 0)
+			return {};
+	}
+
+	// análisis de rasters
+	const candidates = [];
+	if (rasterProvided) {
+		// si el usuario indicó rásteres, valido y descompongo sus IRIs
+		for (const riri of toArray(pars.raster)) {
+			const values = regexValues(riri, wcc.model.Raster.regex);
+			if (values == null)
+				continue;
+			// extraigo las variables del regex
+			const [	grid, variable,	climateStart, climateEnd, weatherYear ] = values;
+			// valido al candidato
+			if (requestedGrid != null && grid !== requestedGrid	)
+				continue;
+			if (requestedVars != null && !requestedVars.has(variable))
+				continue;
+			// localizo la configuración del raster y valido
+			const rconf = weatherYear != null?  wcc.config.weatherRasters
+				: wcc.config.climateRasters[`CR_${climateStart}-${climateEnd}`];
+			if (rconf == null)
+				continue;
+			if (!configValues(rconf.grids).includes(grid) || !configValues(rconf.vars).includes(variable))
+				continue
+			if (pars.year != null && (rconf.startYear > pars.year || rconf.endYear < pars.year))
+				continue;				
+			if (weatherYear != null) { // raster meteorológico
+				if (pars.isClimate === true)
+					continue;
+				// valido el weatherYear
+				if (pars.year != null && pars.year !== Number(weatherYear))
+					continue;
+				// guardo candidato
+				candidates.push( { riri, grid, variable, type: "weather",
+					year: Number(weatherYear), rconf });
+			}
+			else  { // raster climático
+				if (pars.isWeather === true)
+					continue;			
+				// guardo candidato
+				candidates.push( { riri, grid, variable, type: "climate", rconf });
+			}
+		}
+	}
+	else { // usuario no ha indicado rasters
+		// genero todos los climáticos compatibles con los demás parámetros
+		if (!pars.isWeather) {
+			for (const craster of Object.values(wcc.config.climateRasters)) {
+				if (pars.year != null && (pars.year < craster.startYear || pars.year > craster.endYear))
+					continue;
+				for (const grid of configValues(craster.grids)) {
+					if (requestedGrid != null && grid !== requestedGrid	)
+						continue;
+					for (const variable	of configValues(craster.vars)) {
+						if (requestedVars != null && !requestedVars.has(variable))
+							continue;
+						candidates.push({
+							riri: mustache.render( craster.rasterTemplate, { grid, variable } ),
+							grid, variable,	type: "climate", rconf: craster
+						});
+					}
+				}
+			}
+		}
+
+		// genero los meteorológicos compatibles
+		if (!pars.isClimate) {
+			const wraster = wcc.config.weatherRasters;
+			const years = pars.year != null
+				? (pars.year >= wraster.startYear && pars.year <= wraster.endYear ? [pars.year]	: [] )
+				: Array.from( {	length:	wraster.endYear - wraster.startYear +	1 },
+					(_, index) => wraster.startYear + index	);
+			for (const grid of configValues(wraster.grids)) {
+				if (requestedGrid != null && grid !== requestedGrid)
+					continue;
+				for (const variable	of configValues(wraster.vars)) {
+					if (requestedVars != null && !requestedVars.has(variable))
+						continue;
+					for (const year of years) {
+						candidates.push({
+							riri: mustache.render( wraster.rasterTemplate, { grid, variable, year }),
+							grid, variable,	type: "weather", year, rconf: wraster
+						});
+					}
+				}
+			}
+		}
+	} // ya tengo los candidatos
+
+	const result = {};
+	const included = new Set();
+
+	for (const raster of candidates) {
+		// evito duplicados en pars.raster
+		if (included.has(raster.riri))
+			continue;
+		included.add(raster.riri);
+
+		// inicializo
+		result[raster.grid] ??= [];
+		// guardo
+		result[raster.grid].push(raster);
+	}
+
+	return result;
+}
+/**
+ * Ejecuta un regex y devuelve únicamente sus grupos de captura.
+ */
+function regexValues(value, regex) {
+	if (typeof value !== "string")
+		return null;
+	const match = new RegExp(regex).exec(value);
+	return match == null
+		? null
+		: match.slice(1);
+}
+/**
+ * Resuelve una colección indicada por su clave en wcc.config.
+ *
+ * Ejemplo:
+ *   configValues("wgrids") -> [...wcc.config.wgrids]
+ */
+function configValues(key) {
+	return wcc.config[key] == null ? []	: Array.from(wcc.config[key]);
+}
+/**
+ * Normaliza un parámetro opcional simple o múltiple.
+ */
+function toArray(value) {
+	return value == null ? [] : Array.isArray(value) ? value : [value];
 }
 
 module.exports = {

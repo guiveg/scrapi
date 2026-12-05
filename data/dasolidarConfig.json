@@ -1,0 +1,824 @@
+{
+  "queryTemplates" : [ "grids", "variables", "rasters", "cellOfPoint", "blockOfPoint", 
+  	"cellsInBox", "blocksInBox", "cellsInPolygon", "blocksInPolygon" ],
+  "config" : {
+  	 "raso" : "http://raster.gsic.uva.es/ontology/",
+  	 "maxLimit" : 10000,
+	 "grids" : [ "10m", "40m", "160m" ],
+	 "gridConfigs" : {
+		"10m": {
+			"crs": "EPSG:25830",
+			"columns": 43800,
+			"rows": 35200,
+			"origin": {
+			  "x": 164000,
+			  "y": 4790000,
+			  "corner": "upper-left"
+			},
+			"cell": {
+			  "sizeX": 10,
+			  "sizeY": 10
+			},
+			"block": {
+			  "columns": 512,
+			  "rows": 512
+			},
+		 	"cellTemplate" : "http://dasolidar.gsic.uva.es/data/Cell_cyl_10m_r{{row}}c{{column}}",
+		 	"blockTemplate" : "http://dasolidar.gsic.uva.es/data/Block_cyl_10m_r{{blockRow}}c{{blockColumn}}",
+			"commentEN": "Grid definition for 10 m resolution rasters covering Castile and León (Spain)",
+			"commentES": "Definición de la rejilla para los rásteres de resolución 10 m que cubren Castilla y León (España)"
+		},
+		"40m": {
+			"crs": "EPSG:25830",
+			"columns": 10950,
+			"rows": 8800,
+			"origin": {
+			  "x": 164000,
+			  "y": 4790000,
+			  "corner": "upper-left"
+			},
+			"cell": {
+			  "sizeX": 40,
+			  "sizeY": 40
+			},
+			"block": {
+			  "columns": 512,
+			  "rows": 512
+			},
+		 	"cellTemplate" : "http://dasolidar.gsic.uva.es/data/Cell_cyl_40m_r{{row}}c{{column}}",
+		 	"blockTemplate" : "http://dasolidar.gsic.uva.es/data/Block_cyl_40m_r{{blockRow}}c{{blockColumn}}",
+			"commentEN": "Grid definition for 40 m resolution rasters covering Castile and León (Spain)",
+			"commentES": "Definición de la rejilla para los rásteres de resolución 40 m que cubren Castilla y León (España)"
+		},
+		"160m": {
+			"crs": "EPSG:25830",
+			"columns": 2738,
+			"rows": 2200,
+			"origin": {
+			  "x": 164000,
+			  "y": 4790000,
+			  "corner": "upper-left"
+			},
+			"cell": {
+			  "sizeX": 160,
+			  "sizeY": 160
+			},
+			"block": {
+			  "columns": 512,
+			  "rows": 512
+			},			
+		 	"cellTemplate" : "http://dasolidar.gsic.uva.es/data/Cell_cyl_160m_r{{row}}c{{column}}",
+		 	"blockTemplate" : "http://dasolidar.gsic.uva.es/data/Block_cyl_160m_r{{blockRow}}c{{blockColumn}}",
+			"commentEN": "Grid definition for 160 m resolution rasters covering Castile and León (Spain)",
+			"commentES": "Definición de la rejilla para los rásteres de resolución 160 m que cubren Castilla y León (España)"
+		}
+	 },
+	 "vars" : [ "CAIV", "dg", "FWV",  "G", "N", "VOB", "Wag" ],
+	 "varConfigs" : {
+		"CAIV": {
+		  "labEN": "CAIV",
+		  "labES": "IAVC",
+		  "descEN": "Current annual increment in volume",
+		  "descES": "Incremento anual de volumen con corteza",
+		  "unit": "m³/ha/yr"
+		},
+		"dg": {
+		  "labEN": "dg",
+		  "labES": "dg",
+		  "descEN": "Quadratic mean diameter",
+		  "descES": "Diámetro medio cuadrático",
+		  "unit": "cm"
+		},
+		"FWV": {
+		  "labEN": "FWV",
+		  "labES": "VLE",
+		  "descEN": "Fuelwood volume",
+		  "descES": "Volumen de leñas",
+		  "unit": "m³/ha"
+		},
+		"G": {
+		  "labEN": "G",
+		  "labES": "G",
+		  "descEN": "Basal area",
+		  "descES": "Área basimétrica",
+		  "unit": "m²/ha"
+		},
+		"N": {
+		  "labEN": "N",
+		  "labES": "N",
+		  "descEN": "Trees per hectare",
+		  "descES": "Árboles por hectárea",
+		  "unit": "trees/ha"
+		},
+		"VOB": {
+		  "labEN": "VOB",
+		  "labES": "VCC",
+		  "descEN": "Volume over bark",
+		  "descES": "Volumen con corteza",
+		  "unit": "m³/ha"
+		},
+		"Wag": {
+		  "labEN": "Wag",
+		  "labES": "Wag",
+		  "descEN": "Aboveground biomass",
+		  "descES": "Biomasa aérea",
+		  "unit": "t/ha"
+		}
+	 },
+	 "rasters" : {
+		"dasolidar_cyl" : {
+		 	"id" : "dasolidar_cyl",
+			"label" : "Raster_cyl_{{grid}}_{{variable}}",
+			"rasterTemplate" : "http://dasolidar.gsic.uva.es/data/Raster_cyl_{{grid}}_{{variable}}",
+			"gridTemplate" : "http://dasolidar.gsic.uva.es/data/Grid_cyl_{{grid}}",
+			"cellTemplate" : "http://dasolidar.gsic.uva.es/data/Cell_cyl_{{grid}}_r{{row}}c{{column}}",
+		 	"blockTemplate" : "http://dasolidar.gsic.uva.es/data/Block_cyl_{{grid}}_r{{blockRow}}c{{blockColumn}}",
+			"varTemplate" : "http://dasolidar.gsic.uva.es/data/Variable_{{variable}}",
+		 	"pixelTemplate" : "http://dasolidar.gsic.uva.es/data/Pixel_cyl_{{grid}}_r{{row}}c{{column}}_{{variable}}",
+		 	"tileTemplate" : "http://dasolidar.gsic.uva.es/data/Tile_cyl_{{grid}}_r{{blockRow}}c{{blockColumn}}_{{variable}}",
+		 	"bandTemplate" : "http://dasolidar.gsic.uva.es/data/Band_cyl_{{grid}}_{{variable}}",
+		 	"commentEN" : "DASOLiDAR raster for grid {{grid}} and variable {{variable}} in Castile and León (2017-2021)",
+		 	"commentES" : "Raster DASOLiDAR para la malla {{grid}} y la variable {{variable}} en Castilla y León (2017-2021)",
+			"grids" : "grids",
+			"vars" : "vars",
+			"startYear" : 2017,
+			"endYear" : 2021,
+			"location" : "Castile and León (Spain)",
+			"creator" : "Junta de Castilla y León",
+			"sources" : [
+				"Spanish National Forest Inventory 4 (MITECO)",
+				"PNOA LiDAR 2nd Coverage"
+			],
+			"version" : "1.0",
+			"pathTemplate" : "./rasters/dasoLidar_cyl/dasoLidar_cyl_{{grid}}_{{variable}}.tif",
+			"pathCheckTemplate" : "./rasters/dasoLidar_cyl/dasoLidar_cyl_{{grid}}_npies.tif"
+		}
+	 }
+  },
+  "model" : {
+	"Grid": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Grid_cyl_([A-Za-z0-9.]+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")"
+		],
+		"exprPars": [
+			{ 
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{ 
+				"par" : "blockColumns",
+				"value" : "Math.ceil( {{gridConfig.columns}} / {{gridConfig.block.columns}} )"
+			},
+			{ 
+				"par" : "blockRows",
+				"value" : "Math.ceil( {{gridConfig.rows}} / {{gridConfig.block.rows}} )"
+			},
+			{ 
+				"par" : "rasters",
+				"value" : "[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")? [{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{dasolidar_cyl.rasterTemplate}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\" })) : []"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"label": {
+				"type": "string",
+				"value": "{{grid}}"
+			},
+			"comment": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{gridConfig.commentEN}}}\" }, { \"es\": \"{{{gridConfig.commentES}}}\" } ]"
+			},
+			"crs": {
+				"type": "string",
+				"value": "{{gridConfig.crs}}"
+			},
+			"columns": {
+				"type": "number",
+				"value": "{{gridConfig.columns}}"
+			},
+			"rows": {
+				"type": "number",
+				"value": "{{gridConfig.rows}}"
+			},
+			"origin": {
+				"type": "expr",
+				"value": "pars.gridConfig.origin"
+			},
+			"cell": {
+				"type": "expr",
+				"value": "pars.gridConfig.cell"
+			},
+			"block": {
+				"type": "json",
+				"value": "{ \"columns\": {{gridConfig.block.columns}}, \"rows\": {{gridConfig.block.rows}}, \"blockColumns\": {{blockColumns}}, \"blockRows\": {{blockRows}} }"
+			},
+			"cellTemplate": {
+				"type": "string",
+				"value": "{{{gridConfig.cellTemplate}}}"
+			},
+			"blockTemplate": {
+				"type": "string",
+				"value": "{{{gridConfig.blockTemplate}}}"
+			},
+			"rasters": {
+				"type": "expr",
+				"value": "pars.rasters"
+			}
+		}
+	 },
+	 "Cell": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "row", "type": "number" },
+			{ "par": "column", "type": "number" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Cell_cyl_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{row}} >= 0",
+			"{{row}} < {{gridConfig.rows}}",
+			"{{column}} >= 0",
+			"{{column}} < {{gridConfig.columns}}"
+		],
+		"exprPars": [
+			{
+				"par" : "cellIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.cellTemplate}}}', pars)"
+			},
+			{
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{
+				"par" : "easting",
+				"value" : "{{gridConfig.origin.x}} + ({{column}} + 0.5) * {{gridConfig.cell.sizeX}}" 
+			},
+			{
+				"par" : "northing",
+				"value" : "{{gridConfig.origin.y}} - ({{row}} + 0.5) * {{gridConfig.cell.sizeY}}" 
+			},			
+			{
+				"par" : "coordsWGS84",
+				"value" : "proj4('EPSG:25830', 'EPSG:4326', [{{easting}}, {{northing}}]).join(' ')"
+			},
+			{
+				"par" : "blockRow",
+				"value" : "Math.floor( {{row}} / {{gridConfig.block.rows}} )"
+			},
+			{ 
+				"par" : "blockColumn",
+				"value" : "Math.floor( {{column}} / {{gridConfig.block.columns}} )"
+			},
+			{
+				"par" : "blockIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.blockTemplate}}}', pars)"
+			},
+			{
+				"par" : "pixels",
+				"value" : "[{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{dasolidar_cyl.pixelTemplate}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"row\" : \"{{row}}\", \"column\" : \"{{column}}\" }))"
+			},
+			{
+				"par" : "tiles",
+				"value" : "[{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{dasolidar_cyl.tileTemplate}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"blockRow\" : \"{{blockRow}}\", \"blockColumn\" : \"{{blockColumn}}\" }))"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{cellIri}}}"
+			},
+			"grid":	{
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"block":	{
+				"type": "string",
+				"value": "{{{blockIri}}}"
+			},
+			"column": {
+				"type": "number",
+				"value": "{{column}}"
+			},
+			"row": {
+				"type": "number",
+				"value": "{{row}}"
+			},
+			"centroid": {
+				"type": "string",
+				"value" : "POINT ({{easting}} {{northing}})"
+			},
+			"centroidWGS84": {
+				"type": "string",
+				"value" : "POINT ({{coordsWGS84}})"
+			},
+			"pixels": {
+				"type": "expr",
+				"value": "pars.pixels"
+			},
+			"tiles": {
+				"type": "expr",
+				"value": "pars.tiles"
+			}
+		}
+	  },
+	 "Block": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "blockRow", "type": "number" },
+			{ "par": "blockColumn", "type": "number" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Block_cyl_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{blockRow}} >= 0",
+			"{{blockRow}} < {{gridConfig.rows}} / {{gridConfig.block.rows}}",
+			"{{blockColumn}} >= 0",
+			"{{blockColumn}} < {{gridConfig.columns}} / {{gridConfig.block.columns}}"
+		],
+		"exprPars": [
+			{
+				"par": "columns",
+				"value": "Math.min( {{gridConfig.block.columns}}, {{gridConfig.columns}}  - {{blockColumn}} * {{gridConfig.block.columns}} )"				
+			},			
+			{
+				"par": "rows",
+				"value": "Math.min( {{gridConfig.block.rows}}, {{gridConfig.rows}}  - {{blockRow}} * {{gridConfig.block.rows}} )"				
+			},
+			{
+				"par" : "blockIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.blockTemplate}}}', pars)"
+			},
+			{
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{
+				"par" : "easting",
+				"value" : "{{gridConfig.origin.x}} + ({{blockColumn}} + 0.5) * {{gridConfig.block.columns}} * {{gridConfig.cell.sizeX}}" 
+			},
+			{
+				"par" : "northing",
+				"value" : "{{gridConfig.origin.y}} - ({{blockRow}} + 0.5) * {{gridConfig.block.rows}} * {{gridConfig.cell.sizeY}}" 
+			},			
+			{
+				"par" : "coordsWGS84",
+				"value" : "proj4('EPSG:25830', 'EPSG:4326', [{{easting}}, {{northing}}]).join(' ')"
+			},
+			{
+				"par" : "tiles",
+				"value" : "[{{#vars}}\"{{.}}\", {{/vars}}].map(v => mustache.render('{{{dasolidar_cyl.tileTemplate}}}', { \"variable\" : `${v}`, \"grid\" : \"{{grid}}\", \"blockRow\" : \"{{blockRow}}\", \"blockColumn\" : \"{{blockColumn}}\" }))"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{blockIri}}}"
+			},
+			"grid":	{
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"blockColumn": {
+				"type": "number",
+				"value": "{{blockColumn}}"
+			},
+			"blockRow": {
+				"type": "number",
+				"value": "{{blockRow}}"
+			},
+			"columns": {
+				"type": "number",
+				"value": "{{columns}}"
+			},
+			"rows": {
+				"type": "number",
+				"value": "{{rows}}"
+			},
+			"centroid": {
+				"type": "string",
+				"value" : "POINT ({{easting}} {{northing}})"
+			},
+			"centroidWGS84": {
+				"type": "string",
+				"value" : "POINT ({{coordsWGS84}})"
+			},
+			"tiles": {
+				"type": "expr",
+				"value": "pars.tiles"
+			}
+		}
+	  },
+	  "Variable": {
+		"regexPars": [ 
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Variable_(\\w+)$",
+		"configPars": [
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"exprPars": [
+			{ 
+				"par" : "varIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.varTemplate}}}', pars)"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{varIri}}}"
+			},
+			"label": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{varConfig.labEN}}}\" }, { \"es\": \"{{{varConfig.labES}}}\" } ]"
+			},
+			"desc": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{varConfig.descEN}}}\" }, { \"es\": \"{{{varConfig.descES}}}\" } ]"
+			},
+			"unit": {
+				"type": "string",
+				"value": "{{{varConfig.unit}}}"
+			}
+		}
+	  },
+	  "Raster": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Raster_cyl_([A-Za-z0-9.]+)_([A-Za-z0-9]+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"exprPars": [
+			{
+				"par" : "rasterIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.rasterTemplate}}}', pars)"
+			},
+			{
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{
+				"par" : "bandIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.bandTemplate}}}', pars)"
+			},
+			{
+				"par" : "varIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.varTemplate}}}', pars)"
+			},
+			{ 
+				"par" : "label",
+				"value" : "mustache.render(\"{{{dasolidar_cyl.label}}}\", pars)" 
+			},
+			{ 
+				"par" : "commentES",
+				"value" : "mustache.render(\"{{{dasolidar_cyl.commentES}}}\", pars)" 
+			},
+			{ 
+				"par" : "commentEN",
+				"value" : "mustache.render(\"{{{dasolidar_cyl.commentEN}}}\", pars)" 
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{rasterIri}}}"
+			},
+			"grid":	{ 
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"band": {
+				"type": "string",
+				"value": "{{{bandIri}}}"
+			},
+			"variable": {
+				"type": "string",
+				"value": "{{{varIri}}}"
+			},
+			"label": {
+				"type": "string",
+				"value": "{{label}}"
+			},
+			"comment": {
+				"type": "json",
+				"value": "[ { \"en\": \"{{{commentEN}}}\" }, { \"es\": \"{{{commentES}}}\" } ]"
+			},
+			"creator": {
+				"type": "string",
+				"value": "{{dasolidar_cyl.creator}}"
+			},
+			"sources": {
+				"type": "expr",
+				"value": "pars.dasolidar_cyl.sources"
+			},
+			"version": {
+				"type": "string",
+				"value": "{{dasolidar_cyl.version}}"
+			},
+			"startYear": {
+				"type": "number",
+				"value": "{{dasolidar_cyl.startYear}}"
+			},
+			"endYear": {
+				"type": "number",
+				"value": "{{dasolidar_cyl.endYear}}"
+			},
+			"pixelTemplate": {
+				"type": "string",
+				"value": "{{{dasolidar_cyl.pixelTemplate}}}"
+			},
+			"tileTemplate": {
+				"type": "string",
+				"value": "{{{dasolidar_cyl.tileTemplate}}}"
+			}
+		}
+	  },	 
+	  "Band": {
+		"regexPars": [ 
+			{ "par": "grid", "type": "string" },
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Band_cyl_([A-Za-z0-9.]+)_([A-Za-z0-9]+)$",	
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"exprPars": [
+			{
+				"par" : "bandIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.bandTemplate}}}', pars)"
+			},
+			{
+				"par" : "rasterIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.rasterTemplate}}}', pars)"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{bandIri}}}"
+			},
+			"raster": {
+				"type": "string",
+				"value": "{{{rasterIri}}}"
+			},
+			"index": {
+				"type": "number",
+				"value": "0"
+			}
+		}
+	  },
+	  "Pixel": {
+		"regexPars": [
+			{ "par": "grid", "type": "string" },
+			{ "par": "row", "type": "number" },
+			{ "par": "column", "type": "number" },
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Pixel_cyl_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)_([A-Za-z0-9]+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{row}} >= 0",
+			"{{row}} < {{gridConfig.rows}}",
+			"{{column}} >= 0",
+			"{{column}} < {{gridConfig.columns}}",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"exprPars": [
+			{
+				"par" : "pixelIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.pixelTemplate}}}', pars)"
+			},
+			{
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{
+				"par" : "cellIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.cellTemplate}}}', pars)"
+			},
+			{
+				"par" : "rasterIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.rasterTemplate}}}', pars)"
+			},
+			{
+				"par" : "varIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.varTemplate}}}', pars)"
+			},
+			{ 
+				"par" : "easting",
+				"value" : "{{gridConfig.origin.x}} + ({{column}} + 0.5) * {{gridConfig.cell.sizeX}}" 
+			},
+			{ 
+				"par" : "northing",
+				"value" : "{{gridConfig.origin.y}} - ({{row}} + 0.5) * {{gridConfig.cell.sizeY}}" 
+			},		
+			{
+				"par" : "coordsWGS84",
+				"value" : "proj4('EPSG:25830', 'EPSG:4326', [{{easting}}, {{northing}}]).join(' ')"
+			},
+			{ 
+				"par" : "pathRaster", 
+				"value" : "mustache.render('{{{dasolidar_cyl.pathTemplate}}}', pars)"
+			}
+		],
+		"postconditions": [
+			"if (target.json.value == null) delete target.json.value"
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{pixelIri}}}"
+			},
+			"grid": {
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"cell": {
+				"type": "string",
+				"value": "{{{cellIri}}}"
+			},
+			"raster": {
+				"type": "string",
+				"value": "{{{rasterIri}}}"
+			},
+			"variable": {
+				"type": "string",
+				"value": "{{{varIri}}}"
+			},
+			"column": {
+				"type": "number",
+				"value": "{{column}}"
+			},
+			"row": {
+				"type": "number",
+				"value": "{{row}}"
+			},
+			"centroid": {
+				"type": "string",
+				"value" : "POINT ({{easting}} {{northing}})"
+			},
+			"centroidWGS84": {
+				"type": "string",
+				"value" : "POINT ({{coordsWGS84}})"
+			},
+			"value": {
+				"type": "raster",
+				"pathTemplate": "{{{pathRaster}}}",
+				"access": "pixel"
+			}
+		}
+	 },	 
+	 "Tile": {
+		"regexPars": [
+			{ "par": "grid", "type": "string" },
+			{ "par": "blockRow", "type": "number" },
+			{ "par": "blockColumn", "type": "number" },
+			{ "par": "variable", "type": "string" }
+		],
+		"regex": "^http:\\/\\/dasolidar\\.gsic\\.uva\\.es\\/data\\/Tile_cyl_([A-Za-z0-9.]+)_r(\\d+)c(\\d+)_([A-Za-z0-9]+)$",
+		"configPars": [
+			{ "par" : "grids", "key0" : "grids" },
+			{ "par" : "gridConfig", "key0" : "gridConfigs", "key1" : "{{grid}}" },
+			{ "par" : "vars", "key0" : "vars" },
+			{ "par" : "varConfig", "key0" : "varConfigs", "key1" : "{{variable}}" },
+			{ "par" : "dasolidar_cyl", "key0" : "rasters", "key1" : "dasolidar_cyl" }
+		],
+		"checks": [
+			"[{{#grids}}\"{{.}}\", {{/grids}}].includes(\"{{grid}}\")",
+			"{{blockRow}} >= 0",
+			"{{blockRow}} < {{gridConfig.rows}} / {{gridConfig.block.rows}}",
+			"{{blockColumn}} >= 0",
+			"{{blockColumn}} < {{gridConfig.columns}} / {{gridConfig.block.columns}}",
+			"[{{#vars}}\"{{.}}\", {{/vars}}].includes(\"{{variable}}\")"
+		],
+		"exprPars": [
+			{
+				"par" : "tileIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.tileTemplate}}}', pars)"
+			},
+			{
+				"par" : "gridIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.gridTemplate}}}', pars)"
+			},
+			{
+				"par" : "blockIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.blockTemplate}}}', pars)"
+			},
+			{
+				"par" : "rasterIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.rasterTemplate}}}', pars)"
+			},
+			{
+				"par" : "varIri",
+				"value" : "mustache.render('{{{dasolidar_cyl.varTemplate}}}', pars)"
+			},
+			{
+				"par" : "easting",
+				"value" : "{{gridConfig.origin.x}} + ({{blockColumn}} + 0.5) * {{gridConfig.block.columns}} * {{gridConfig.cell.sizeX}}" 
+			},
+			{
+				"par" : "northing",
+				"value" : "{{gridConfig.origin.y}} - ({{blockRow}} + 0.5) * {{gridConfig.block.rows}} * {{gridConfig.cell.sizeY}}" 
+			},			
+			{
+				"par" : "coordsWGS84",
+				"value" : "proj4('EPSG:25830', 'EPSG:4326', [{{easting}}, {{northing}}]).join(' ')"
+			},
+			{ 
+				"par" : "pathRaster",
+				"value" : "mustache.render('{{{dasolidar_cyl.pathTemplate}}}', pars)"
+			}
+		],
+		"template": {
+			"iri": {
+				"type": "string",
+				"value": "{{{tileIri}}}"
+			},
+			"grid": {
+				"type": "string",
+				"value": "{{{gridIri}}}"
+			},
+			"raster": {
+				"type": "string",
+				"value": "{{{rasterIri}}}"
+			},
+			"variable": {
+				"type": "string",
+				"value": "{{{varIri}}}"
+			},
+			"blockColumn": {
+				"type": "number",
+				"value": "{{blockColumn}}"
+			},
+			"blockRow": {
+				"type": "number",
+				"value": "{{blockRow}}"
+			},
+			"centroid": {
+				"type": "string",
+				"value" : "POINT ({{easting}} {{northing}})"
+			},
+			"centroidWGS84": {
+				"type": "string",
+				"value" : "POINT ({{coordsWGS84}})"
+			},
+			"data": {
+				"type": "raster",
+				"pathTemplate": "{{{pathRaster}}}",
+				"access": "tile"
+			}
+		}
+	 }
+   }
+}

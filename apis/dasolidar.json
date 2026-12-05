@@ -1,0 +1,309 @@
+{
+  "apiId": "dasolidar",
+  "versionCode": 0,
+  "options": {
+    "compactQueries": true,
+    "singletonArrays": "collapse"
+  },
+  "endpoints": [
+    {
+      "id": "dasolidar",
+      "sparqlURI": "http://localhost:8890/sparql",
+      "graphURI": "http://dasolidar.gsic.uva.es",
+      "httpMethod": "GET"
+    }
+  ],
+  "model": [
+    {
+      "id": "Grid"
+    },
+    {
+      "id": "Cell"
+    },
+    {
+      "id": "Block"
+    },
+    {
+      "id": "Variable"
+    },
+    {
+      "id": "Raster"
+    },
+    {
+      "id": "Band"
+    },
+    {
+      "id": "Pixel"
+    },
+    {
+      "id": "Tile"
+    }
+  ],
+  "queryTemplates": [
+    {
+      "id": "grids",
+      "description": "Retrieve the grids available",
+      "template": "SELECT DISTINCT ?grid \nWHERE {\n ?grid a <http://raster.gsic.uva.es/ontology/Grid>\n}",
+      "variables": [
+        "grid"
+      ],
+      "parameters": [],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "variables",
+      "description": "Retrieve the variables available",
+      "template": "SELECT DISTINCT ?var \nWHERE {\n ?var a <http://raster.gsic.uva.es/ontology/Variable>\n}",
+      "variables": [
+        "var"
+      ],
+      "parameters": [],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "rasters",
+      "description": "Retrieve the raster datasets for an optional grid (parameter \"grid\") an optional variable (parameter \"var\")",
+      "template": "select ?raster ?grid ?var where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  ?raster a <http://raster.gsic.uva.es/ontology/RasterDataset> ;\n    <http://raster.gsic.uva.es/ontology/hasGrid> ?grid ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n}",
+      "variables": [
+        "raster",
+        "grid",
+        "var"
+      ],
+      "parameters": [ 
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "var",
+          "type": "iri[]",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "cellOfPoint",
+      "description": "Obtain the cell (variable \"cell\") of a point (with parameters \"lat\" and \"lng\" in EPSG25830 if \"isUTM\" is true, or in WGS84 if \"isUTM\" is false) in a grid (can be constrained with the optional \"grid\" parameter)",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://epsg.w3id.org/ontology/hasUpperBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?n ;\n    <http://epsg.w3id.org/ontology/hasLowerBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?s ;\n    <http://epsg.w3id.org/ontology/hasLeftBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?w ;\n    <http://epsg.w3id.org/ontology/hasRightBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
+      "variables": [
+        "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "lat",
+          "type": "number"
+        },
+        {
+          "label": "lng",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "blockOfPoint",
+      "description": "Obtain the block (variable \"block\") of a point (with parameters \"lat\" and \"lng\" in EPSG25830 if \"isUTM\" is true, or in WGS84 if \"isUTM\" is false) in a grid (can be constrained with the optional \"grid\" parameter)",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://epsg.w3id.org/ontology/hasUpperBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?n ;\n    <http://epsg.w3id.org/ontology/hasLowerBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?s ;\n    <http://epsg.w3id.org/ontology/hasLeftBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?w ;\n    <http://epsg.w3id.org/ontology/hasRightBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
+      "variables": [
+        "block",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "lat",
+          "type": "number"
+        },
+        {
+          "label": "lng",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "cellsInBox",
+      "description": "Obtain the cells (variable \"cell\") whose centroids are inside a bounding box (with parameters \"north\", \"south\", \"west\", and \"east\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/coordinateAxis/axis{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?lat ;\n    <http://raster.gsic.uva.es/ontology/coordinateAxis/axis{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "north",
+          "type": "number"
+        },
+        {
+          "label": "south",
+          "type": "number"
+        },
+        {
+          "label": "west",
+          "type": "number"
+        },
+        {
+          "label": "east",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "blocksInBox",
+      "description": "Obtain the blocks (variable \"block\") that intersect a bounding box (with parameters \"north\", \"south\", \"west\", and \"east\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://epsg.w3id.org/ontology/hasUpperBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?n ;\n    <http://epsg.w3id.org/ontology/hasLowerBound{{#isUTM}}2{{/isUTM}}{{^isUTM}}106{{/isUTM}}> ?s ;\n    <http://epsg.w3id.org/ontology/hasLeftBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?w ;\n    <http://epsg.w3id.org/ontology/hasRightBound{{#isUTM}}1{{/isUTM}}{{^isUTM}}107{{/isUTM}}> ?e .\n  FILTER( ?s < {{north}} && ?n > {{south}} && ?e > {{west}} && ?w < {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "block",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "north",
+          "type": "number"
+        },
+        {
+          "label": "south",
+          "type": "number"
+        },
+        {
+          "label": "west",
+          "type": "number"
+        },
+        {
+          "label": "east",
+          "type": "number"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "cellsInPolygon",
+      "description": "Obtain the cells (variable \"cell\") whose centroids are inside a polygon (described in WKT with parameter \"polygon\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \n\"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>,\n?wkt ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "cell",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "polygon",
+          "type": "string"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    },
+    {
+      "id": "blocksInPolygon",
+      "description": "Obtain the blocks (variable \"block\") which intersect a polygon (described in WKT with parameter \"polygon\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo geo:asWKT ?blockWKT .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfIntersects> ( ?blockWKT, \"{{#isUTM}}<http://www.opengis.net/def/crs/EPSG/0/25830> {{/isUTM}}{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral> ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "variables": [
+        "block",
+        "grid"
+      ],
+      "parameters": [
+        {
+          "label": "isUTM",
+          "type": "boolean"
+        },
+        {
+          "label": "polygon",
+          "type": "string"
+        },
+        {
+          "label": "grid",
+          "type": "iri",
+          "optional": true
+        },
+        {
+          "label": "limit",
+          "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "offset",
+          "type": "integer",
+          "optional": true
+        }
+      ],
+      "endpoint": "dasolidar"
+    }
+  ]
+}
