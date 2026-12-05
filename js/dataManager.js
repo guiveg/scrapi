@@ -4,7 +4,7 @@ const config = require('../data/config');
 const rasterManager = require('./rasterManager');
 const util = require('./util'); // para el hash de las consultas
 const logger = require('./logger'); // para el logging
-const proj4 = require('proj4'); // para conversiones crs
+const proj4 = require('proj4'); // lo usan las expresiones de las configuraciones (eval); EPSG:25830 se define en gridGeometry
 const mustache = require('mustache');
 const { LRUCache } = require('lru-cache');
 
@@ -17,11 +17,6 @@ const processors = {
 	worldclim : require('./worldClimProcessor'),
 	dasolidar : require('./dasolidarProcessor')
 }
-
-// EPSG:25830
-// cargo la definición para poder hacer conversiones
-proj4.defs("EPSG:25830","+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs");
-
 
 // CACHÉ
 // inicializo la caché => global para todo CRAFTS
@@ -221,9 +216,15 @@ async function getData(obj, qinfo, writeonlytoo) {
 	}
 	// vamos con la primera pasada de las iris
 	const guardar = Object.create(null); // meto aquí los objetos a guardar (los no cacheados)
+	// dic-26: recupero ya aquí los recursos cacheados (antes se leían en la tercera pasada,
+	// tras los await, y podían haber salido de la caché entretanto)
+	const cacheados = Object.create(null);
 	for (const iri of obj.iris) {
-		if (melIndex.has(iri))
+		const cached = melIndex.has(iri) ? cache.get(keypref + iri, getOptions) : undefined;
+		if (cached !== undefined) {
+			cacheados[iri] = cached;
 			salida.cachedResources++; // para logging
+		}
 		else { // si no está en la caché hay que obtener los datos
 			// inicializo el recurso
 			guardar[iri] = {
@@ -370,6 +371,8 @@ async function getData(obj, qinfo, writeonlytoo) {
 		tile: rasterManager.readTiles,
 		pixel: rasterManager.readPixels
 	};
+	// dic-26: recursos con alguna lectura fallida (se devuelven, pero no se cachean)
+	const fallidos = new Set();
 	for (const objr of objrasters) {
 		for (const [path, pathObj] of Object.entries(objr.paths)) {
 			for (const access of ["tile", "pixel"]) {
@@ -383,7 +386,15 @@ async function getData(obj, qinfo, writeonlytoo) {
 				catch (err) {
 					// aquí sólo se ignoran errores de acceso al raster
 					// idealmente se distinguirá más adelante ENOENT de otros errores
-					console.error(`Raster read failed (${access}, ${path}):`, err.message);
+					logger.error({
+						apiId,
+						quuid: qinfo?.quuid,
+						path,
+						access,
+						info: 'Raster read failed: ' + err.message
+					});
+					for (const iri of target.iris)
+						fallidos.add(iri);
 					continue;
 				}
 				if (out.results.length !== target.iris.length) {
@@ -415,13 +426,15 @@ async function getData(obj, qinfo, writeonlytoo) {
 					eval(pc);
 				}
 			}
-			// guardo en la caché 
-			cache.set(key, target, setOptions);
-			// actualizo el índice
-			melIndex.add(iri);
+			// guardo en la caché si no hubo lecturas fallidas
+			if (!fallidos.has(iri)) {
+				cache.set(key, target, setOptions);
+				// actualizo el índice
+				melIndex.add(iri);
+			}
 		}
-		else // sólo hay que recuperarlo de la caché
-			target = cache.get(key, getOptions);		
+		else // ya lo recuperé de la caché en la primera pasada
+			target = cacheados[iri];		
 		
 		// incluyo el json en la salida
 		salida.data.push(target.json);
