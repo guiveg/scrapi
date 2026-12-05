@@ -138,6 +138,13 @@ test('WorldClim avgpixelvaluesinpolygonGEO: media sin nodata', async () => {
 	}
 });
 
+test('WorldClim avgpixelvaluesinbox: paginación por meses', async () => {
+	const all = bindings(await query(worldclim, 'avgpixelvaluesinbox', { ...box, ...rasterPars }));
+	assert.deepStrictEqual(all.map(b => b.month.value), wcc.config.months.map(m => `--${m}`));
+	const page = bindings(await query(worldclim, 'avgpixelvaluesinbox', { ...box, ...rasterPars, limit: 5, offset: 3 }));
+	assert.deepStrictEqual(page, all.slice(3, 8));
+});
+
 test('WorldClim: una ventana demasiado grande es un error del cliente (C4)', async () => {
 	const max = wcc.config.maxWindowCells;
 	wcc.config.maxWindowCells = 100;
