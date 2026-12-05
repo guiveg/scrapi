@@ -2,9 +2,11 @@
   "name": "SCRAPI",
   "version": "0.2.0",
   "description": "Semantic Configurable Raster API",
-  "main": "srapi.js",
+  "main": "scrapi.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node scrapi.js",
+    "test": "node --test",
+    "check-rasters": "node scripts/checkRasters.js"
   },
   "author": "Guillermo Vega-Gorgojo",
   "license": "Apache-2.0",
