@@ -1,4 +1,6 @@
 const fs = require('fs'); // para servir ficheros de dumps
+const crypto = require('crypto'); // para la caché de credenciales
+const { LRUCache } = require('lru-cache');
 const { v4: uuidv4 } = require('uuid');
 const nodemailer = require("nodemailer");
 
@@ -548,11 +550,24 @@ function retrieveUser(login) {
 	return users[login];
 }
 // dic-26: comprobación de credenciales (cuenta activada y contraseña correcta)
+// scrypt tarda unos 40 ms por diseño, así que guardo en memoria las credenciales ya verificadas
+// la clave es un HMAC (con clave aleatoria en memoria) de login, contraseña y hash guardado:
+// si cambia la contraseña cambia el hash y la entrada anterior deja de servir
+// los intentos fallidos no se guardan, así que probar contraseñas sigue costando lo mismo
+const credentialsKey = crypto.randomBytes(32);
+const verifiedCredentials = new LRUCache({ max: 1000, ttl: 15 * 60 * 1000 });
 async function checkCredentials(login, password) {
 	const user = typeof login === 'string' && Object.hasOwn(users, login)? users[login] : null;
-	if (user == null || user.activationKey != null)
+	if (user == null || user.activationKey != null || typeof password !== 'string')
 		return false;
-	return util.verifyPassword(password, user.password);
+	const key = crypto.createHmac('sha256', credentialsKey)
+		.update(`${login}\0${password}\0${user.password}`).digest('base64');
+	if (verifiedCredentials.has(key))
+		return true;
+	const valida = await util.verifyPassword(password, user.password);
+	if (valida)
+		verifiedCredentials.set(key, true);
+	return valida;
 }
 // dic-26: datos de un usuario para las respuestas (sin el hash de la contraseña)
 function userData(user) {
