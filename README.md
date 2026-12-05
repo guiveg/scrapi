@@ -1,54 +1,71 @@
-CRAFTS: Configurable REST APIs For Triple Stores
+SCRAPI: Semantic Configurable Raster API
 ==========
-CRAFTS (Configurable REST APIs For Triple Stores) is a configurable generator of REST APIs to simplify access to triple stores.
-CRAFTS allows knowledge engineers to configure REST APIs over multiple triple stores. 
-Web developers can then use a CRAFTS API to read and write Linked Open Data. 
-CRAFTS automatically handles the translation of API calls into SPARQL queries, delivering results in JSON format. 
-The API of CRAFTS is uniform, domain-independent, and described with the OpenAPI specification. 
+SCRAPI is a configurable generator of semantic REST APIs over raster files.
+It originates from [CRAFTS](https://github.com/guiveg/crafts) and adapts its ideas to work directly 
+with GeoTIFF raster files through [GDAL](https://gdal.org/).
+
+This version serves two datasets:
+
+* [WorldClim](https://www.worldclim.org/) climate and weather rasters (geographic grids of 10', 5', 2.5' and 30").
+* DASOLiDAR forest rasters of Castile and León (Junta de Castilla y León), in ETRS89 / UTM 30N grids of 10 m, 40 m and 160 m.
+
+The version described in the SCRAPI paper is tagged as [`v0.1`](https://github.com/guiveg/scrapi/tree/v0.1).
 
 
-Please cite CRAFTS as:
-
-> G. Vega-Gorgojo, "CRAFTS: Configurable REST APIs for Triple Stores," in IEEE Access, vol. 10, pp. 32426-32441, 2022, doi: 10.1109/ACCESS.2022.3160610.
-
-[Get the publication PDF](https://ieeexplore.ieee.org/document/9737489)
-
-Target audience
+Requirements
 ==========
-* Web developers struggling with Linked Open Data
-* Semantic Web practitioners
 
-
-Key features
-==========
-* Generic approach for creating REST APIs over Linked Open Data
-* Expose RDF resources through a CRAFTS API
-* Read and write operations over RDF resources
-* Easy formulation of parametrized SPARQL queries
-* Access to multiple triple stores
+> [!IMPORTANT]  
+> * Install [Node.js](https://nodejs.org/) 20 or later and npm. GDAL is bundled with the `gdal-async` package.
+> * Download the raster files to serve and place them under `./rasters` (see the path templates in `./data/worldClimConfig.json` and `./data/dasolidarConfig.json`).
+> * The rasters are expected to be tiled GeoTIFFs (blocks of 512x512) that match the grids of the configuration.
 
 
 Installation
 ==========
-CRAFTS is a Node.js web application. Edit the `data/config.js` file to parametrize your deployment (parameters are auto-descriptive).
 
-Assuming `npm` is installed, launching CRAFTS just requires the following two commands:
+Install the exact versions of the dependencies in `package-lock.json`:
 
-```console
-$ npm update
-$ node app.js
-```
-
-Alternatively, you can just try a live version of CRAFTS on [https://crafts.gsic.uva.es](https://crafts.gsic.uva.es)
+`npm ci`
 
 
-Training
-==========
-* [A quick introduction to CRAFTS](https://crafts.gsic.uva.es/CRAFTSslides.pdf)
-* [A guide for using an API CRAFTS](https://crafts.gsic.uva.es/CRAFTSaccess101.pdf)
-* [A guide for configuring an API CRAFTS](https://crafts.gsic.uva.es/CRAFTSconfig101.html)
+Configuration
+----------
+* Copy `./data/config.example.js` to `./data/config.js` and set the parameters of your deployment. All parameters are self-descriptive. Secrets (SMTP, analytics) and the root password live only in this file, which is not versioned.
+* Copy `./data/users.example.json` to `./data/users.json` (or let SCRAPI create it with the root user on the first run) and replace the example passwords and tokens. Passwords are stored as scrypt hashes; plain-text passwords found at startup are migrated automatically.
+* The API configurations are in `./apis/*.json`. Each API is bound to the dataset of the same id (`worldclim`, `dasolidar`), and only root can create or update them.
+* Check that the rasters match the configured grids:
+
+  `npm run check-rasters`
+
+
+Execution
+----------
+
+Run SCRAPI from the root of the repository (the paths to `./rasters` and `./logs` are relative):
+
+`NODE_ENV=production npm start`
+
+The API documentation is served at `/docs`. The logs of the last days are available to root at `/logs`.
+
+
+Deployment behind a reverse proxy
+----------
+
+SCRAPI can be served under a path prefix, e.g. `https://scrapi.gsic.uva.es/v2`, with a reverse proxy that strips the prefix (nginx: `location /v2/ { proxy_pass http://<host>:<port>/; }`). Then:
+
+* Set `prepath: "/v2"` and the public `authority` in `./data/config.js`, so that the URLs in the responses are correct.
+* Set `trustProxy` to the IP of the proxy. Otherwise every request will seem to come from the proxy, which affects the logs, the analytics and the rate limit (`rateLimit`).
+
+
+Tests
+----------
+
+`npm test`
+
+The tests do not need the real rasters: they compare the cells and blocks returned for boxes and polygons with an exhaustive reference, and use small synthetic rasters for the value queries.
 
 
 Help us to improve
 ==========
-CRAFTS is available under an Apache 2.0 license. Please send us an email to [guiveg@tel.uva.es](mailto:guiveg@tel.uva.es) if you use or plan to use CRAFTS. Drop us also a message if you have comments or suggestions for improvement.
+SCRAPI is available under an Apache 2.0 license. Please send us an email to [guiveg@tel.uva.es](mailto:guiveg@tel.uva.es) if you use or plan to use SCRAPI. Drop us also a message if you have comments or suggestions for improvement.
