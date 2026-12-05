@@ -1,5 +1,6 @@
 const gdal = require("gdal-async");
 const pLimit = require('p-limit').default;
+const { LRUCache } = require('lru-cache');
 
 // LIMITADORES DE LECTURAS GDAL
 
@@ -15,6 +16,57 @@ const limitGdalRead = pLimit(14);
 // dic-26: tamaño máximo de una ventana (en píxeles) como última protección de la memoria
 // (los procesadores aplican antes sus propios límites)
 const MAX_WINDOW_PIXELS = 16 * 1024 * 1024;
+
+
+// POOL DE DATASETS
+// dic-26: abrir y cerrar el GeoTIFF en cada petición cuesta tiempo y pierde la caché de bloques de GDAL
+// mantengo abiertos los ficheros más usados; un fichero sólo se cierra cuando ninguna petición lo está usando
+const datasetPool = new LRUCache({
+	max: 128, // ficheros abiertos como máximo
+	ttl: 10 * 60 * 1000, // se cierran tras 10 minutos sin uso
+	updateAgeOnGet: true,
+	ttlAutopurge: true,
+	dispose(entry) {
+		entry.evicted = true;
+		closeIfUnused(entry);
+	}
+});
+
+async function acquireDataset(path) {
+	let entry = datasetPool.get(path);
+	if (entry == null) {
+		entry = { opening: gdal.openAsync(path), ds: null, users: 0, evicted: false };
+		datasetPool.set(path, entry);
+	}
+	entry.users++;
+	try {
+		entry.ds ??= await entry.opening;
+		return entry;
+	} catch (err) {
+		// no se pudo abrir (p.ej. no existe): no lo dejo en el pool para reintentarlo en la siguiente petición
+		entry.users--;
+		if (datasetPool.get(path) === entry)
+			datasetPool.delete(path);
+		throw err;
+	}
+}
+
+function releaseDataset(entry) {
+	entry.users--;
+	closeIfUnused(entry);
+}
+
+function closeIfUnused(entry) {
+	if (entry.evicted && entry.users === 0 && entry.ds != null) {
+		entry.ds.close();
+		entry.ds = null;
+	}
+}
+
+// cierra todos los ficheros (p.ej. tras sustituir rásteres en disco); los que estén en uso se cierran al terminar
+function clearDatasetPool() {
+	datasetPool.clear();
+}
 
 
 // BIG-LITTLE ENDIAN
@@ -39,8 +91,10 @@ async function readWindow(path, request) {
 
 async function readWindowInternal(path, request) {
 	// abro fichero
-	const ds = await gdal.openAsync(path);	
+	// dic-26: dataset del pool (abierto una vez y compartido entre peticiones)
+	const entry = await acquireDataset(path);
 	try {
+		const ds = entry.ds;
 		if (ds.bands.count() < 1)
 			throw new Error(`El raster no contiene bandas: ${path}`);
 		const band = await ds.bands.getAsync(1);
@@ -98,9 +152,9 @@ async function readWindowInternal(path, request) {
 
 		return out;	
 	}
-    finally {
-        ds.close();
-    }
+	finally {
+		releaseDataset(entry);
+	}
 }
 
 
@@ -115,8 +169,10 @@ async function readPixelsInternal(path, requests) {
 	if (!Array.isArray(requests))
 		throw new TypeError("requests debe ser un array");
 	// abro fichero
-	const ds = await gdal.openAsync(path);	
+	// dic-26: dataset del pool (abierto una vez y compartido entre peticiones)
+	const entry = await acquireDataset(path);
 	try {
+		const ds = entry.ds;
 		if (ds.bands.count() < 1)
 			throw new Error(`El raster no contiene bandas: ${path}`);
 		
@@ -231,9 +287,9 @@ async function readPixelsInternal(path, requests) {
 		
 		return out;
 	}
-    finally {
-        ds.close();
-    }
+	finally {
+		releaseDataset(entry);
+	}
 }
 
 
@@ -249,8 +305,10 @@ async function readTilesInternal(path, tileRequests) {
 		throw new TypeError("tileRequests debe ser un array");
 	
 	// abro fichero
-	const ds = await gdal.openAsync(path);	
+	// dic-26: dataset del pool (abierto una vez y compartido entre peticiones)
+	const entry = await acquireDataset(path);
 	try {
+		const ds = entry.ds;
 		if (ds.bands.count() < 1)
 			throw new Error(`El raster no contiene bandas: ${path}`);
 		
@@ -326,9 +384,9 @@ async function readTilesInternal(path, tileRequests) {
 		await Promise.all(promesas);
 		return out;
 	}
-    finally {
-        ds.close();
-    }
+	finally {
+		releaseDataset(entry);
+	}
 }
 
 function isNoData(value, noData) {
@@ -339,61 +397,18 @@ function isNoData(value, noData) {
 	return value === noData;
 }
 
+// número de decimales de un número (dic-26: también en notación científica, p.ej. 1e-7)
 function numDecimals(n) {
 	if (!Number.isFinite(n))
 		return 0;
-	const s = String(n);
-	const pos = s.indexOf('.');
-	return pos >= 0 ? s.length - pos - 1 : 0;
+	const [mantisa, exponente] = String(n).toLowerCase().split('e');
+	const pos = mantisa.indexOf('.');
+	const decimales = pos >= 0 ? mantisa.length - pos - 1 : 0;
+	return Math.max(0, decimales - Number(exponente ?? 0));
 }
-
-/*
-async function rasterStats(path) {
-	// abro fichero
-	const ds = await gdal.openAsync(path);	
-	// extraigo banda y valor de nodata
-    const band = await ds.bands.getAsync(1);
-    const nodata = band.noDataValue;
-	// extraigo tamaño
-    const rasterSize = await ds.rasterSizeAsync;
-
-	// extraigo valores
-	const val = await band.pixels.readAsync(0, 0, rasterSize.x, rasterSize.y);
-	
-	// cierro fichero (sin esperar)
-	ds.close();
-	
-	// total celdas
-	const ncells = val.length;
-	
-	//console.log("nodata", nodata);
-	//console.log("val0", val[0]);
-	const indfin = rasterSize.x * rasterSize.y - 1;
-	//console.log("valfin", val[indfin]);
-	const esvalno = (Number.isNaN(nodata) ? Number.isNaN(val[0]) : Math.fround(val[0]) === Math.fround(nodata));
-	const esvalsi = (Number.isNaN(nodata) ? Number.isNaN(val[indfin]) : Math.fround(val[indfin]) === Math.fround(nodata));
-	//console.log("esvalno", esvalno);
-	//console.log("esvalsi", esvalsi);	
-	
-	// celdas sin valores
-	const nnodatacells = val.reduce(
-		(count, item) => {
-			return (Number.isNaN(nodata) ? Number.isNaN(item) : Math.fround(item) === Math.fround(nodata)) ? count + 1 : count;
-	}, 0);
-
-	// celdas con valores
-	const ndatacells = val.reduce(
-		(count, item) => {
-			return (Number.isNaN(nodata) ? Number.isNaN(item) : Math.fround(item) === Math.fround(nodata)) ? count : count + 1;
-	}, 0);
-	
-	// devuelvo salida
-	return [ncells, nnodatacells, ndatacells];
-}
-*/
-
 
 module.exports = {
+	clearDatasetPool,
 	readPixels,
 	readWindow,
 	readTiles,

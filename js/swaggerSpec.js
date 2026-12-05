@@ -5,7 +5,7 @@ const options = {
 	swaggerDefinition: {
 		openapi: '3.0.0',
 		info: {
-			title: 'Configurable RESTful APIs For Triple Stores',
+			title: 'SCRAPI: Semantic Configurable Raster API',
 			version: '2.0.0',
 			license: {
 				name: "Apache 2.0",

@@ -247,8 +247,10 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 				}
 				// dic-26: leo los meses en paralelo (el limitador de rasterManager regula la concurrencia)
 				// y calculo cada media en cuanto llega su ventana, sin guardar las ventanas
+				// dic-26: con "weighted" cada celda pesa según su área (coseno de la latitud)
+				const weights = pars.weighted === true? rowWeights(gconf, zone) : null;
 				const medias = await Promise.all(mesesPagina.map(async mes => 
-					averageWindow(await rasterManager.readWindow(pathOf(mes), vrequest), zone) ));
+					averageWindow(await rasterManager.readWindow(pathOf(mes), vrequest), zone, weights) ));
 				rasterReads += mesesPagina.length;
 				for (const [i, mes] of mesesPagina.entries()) {
 					bindings.push( getValueBinding( rasterel.rconf,
@@ -342,20 +344,35 @@ function getValueBinding(rconf, objb) {
 		grid : { type: "uri", value: mustache.render(rconf.gridTemplate, objb) }
 	};
 }
+// peso de cada fila de una zona para la media ponderada: el área de una celda en una malla
+// geográfica es proporcional al coseno de la latitud de su centroide
+function rowWeights(gconf, zone) {
+	const weights = new Map();
+	for (const run of zone.runs) {
+		if (!weights.has(run.row)) {
+			const lat = gconf.origin.y - (run.row + 0.5) * gconf.cell.sizeY;
+			weights.set(run.row, Math.max(0, Math.cos(lat * Math.PI / 180)));
+		}
+	}
+	return weights;
+}
+
 // media de los valores de una ventana dentro de una zona (sin contar los nodata)
 // dic-26: sumo los valores almacenados y aplico escala, offset y redondeo una sola vez al final
-function averageWindow(vout, zone) {
+// con weights (peso por fila), la media es ponderada
+function averageWindow(vout, zone, weights) {
 	const isFloat = vout.datatype === "float32" || vout.datatype === "float64";
 	const ndecs = rasterManager.numDecimals(vout.scale);
 	let sum = 0;
 	let n = 0;
 	for (const run of zone.runs) {
 		const base = vout.width * (run.row - vout.row) - vout.column;
+		const w = weights == null? 1 : weights.get(run.row);
 		for (let c = run.colini; c <= run.colfin; c++) {
 			const stored = vout.values[base + c];
 			if (!rasterManager.isNoData(stored, vout.nodata)) {
-				sum += stored;
-				n++;
+				sum += w * stored;
+				n += w;
 			}
 		}
 	}
@@ -383,79 +400,6 @@ function getPixelValue(vout, cell, redondear, ndecs) {
 	}
 	return null;
 }
-
-
-/* TODO: versión anterior
-
-function gridVarRasterPars(pars) {
-	// inicialización regex rasters y variables
-	const rre = new RegExp(wcc.model.Raster.regex);
-	const vre = new RegExp(wcc.model.Variable.regex);
-
-	// primero extraigo como arrays los rasters y variables de los parámetros
-	let pariris = pars.raster == null ? [] : [].concat(pars.raster);
-	let paviris = pars.var == null ? [] : [].concat(pars.var);
-	// además, estas IRIs deben pasar los regex correspondientes
-	// así nos aseguramos de que los parámetros pasados son buenos
-	pariris = pariris.filter( riri => riri.match(rre) );
-	paviris = paviris.filter( viri => viri.match(vre) );
-	
-	// NOTA: es muy diferente que pariris esté vacío porque el usuario no pasó rasters 
-	// a que pasara rasters mal formateados 
-	// lo mismo con variris
-	
-	// limito los pariris por isClimate
-	if (pars.isClimate) 
-		pariris = pariris.filter( riri => Object.values(wcc.config.climateRasters).some(crel => riri.endsWith("_c" + crel.startYear + "-" + crel.endYear)) );
-	
-	// limito los pariris por isWeather
-	if (pars.isWeather) {
-		const sy = wcc.config.weatherRasters.startYear;
-		const ey = wcc.config.weatherRasters.endYear;
-		const years = Array.from({ length: ey - sy + 1 }, (_, i) => sy + i);
-		pariris = pariris.filter( riri => years.some( year => riri.endsWith("_w"+year) ) );
-	}
-	
-	// limito los pariris por el year
-	if (pars.raster && pars.year) {
-		const patronesFinales = [];
-		// rasters metereológicos
-		patronesFinales.push("_w"+pars.year); 
-		 // rasters climáticos
-		for (const key in wcc.config.climateRasters) { 
-			const crel = wcc.config.climateRasters[key];
-			if (crel.startYear <= pars.year && crel.endYear >= pars.year)
-				patronesFinales.push("_c" + crel.startYear + "-" + crel.endYear);
-		}
-		// sólo pasan el filtro los pariris que cumplan algún patrón
-		pariris = pariris.filter( riri => patronesFinales.some(ptf => riri.endsWith(ptf)) );
-	}
-	
-	// extraigo las variables viables (sin analizar los rasters)
-	let varvals = Array.from(wcc.config.vars); // shallow copy
-	if (pars.var) // limitado a las variables presentes
-		varvals = varvals.filter( v => paviris.includes(`http://climate.gsic.uva.es/data/Variable_${v}`));
-		
-	// extraigo los grids viables (sin analizar los rasters)
-	let gridvals = Array.from(wcc.config.grids); // shallow copy
-	if (pars.grid)  // limitado al grid incluido
-		gridvals = gridvals.filter( g => pars.grid === `http://climate.gsic.uva.es/data/Grid_${g}`);
-	
-	// analizo ahora los rasters para limitar las variables y grids válidos
-	if (pars.raster) {
-		// no hay variables válidas si no están incluidas en los rasters pedidos
-		varvals = varvals.filter( v => pariris.find( riri => riri.includes(`_${v}_`) 
-			&& gridvals.find( g => riri.includes(`_${g}_`) )
-		));		
-		// no hay grids válidos si no están incluidas en los rasters pedidos	
-		gridvals = gridvals.filter( g => pariris.find( riri => riri.includes(`_${g}_`) 
-			&& varvals.find( v => riri.includes(`_${v}_`) )
-		));
-	}
-
-	return [pariris, paviris, varvals, gridvals];
-}*/
-
 
 
 /**

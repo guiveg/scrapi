@@ -7,12 +7,13 @@ const PARAMETER_TYPES = Object.freeze([ "iri", "string", "integer", "number", "b
 // VALIDACIÓN DE LAS CONFIGURACIONES DE APIS
 // dic-26: validación propia de SCRAPI
 // la de CRAFTS probaba endpoints SPARQL y modelos con props, types y joins, que SCRAPI no usa
-// ahora se comprueba que la API sólo declare elementos y consultas que el conjunto de datos sabe resolver
-// (dataset es la configuración de data/*Config.json asociada a la API)
+// ahora se comprueba que la API sólo declare elementos y consultas que su conjunto de datos sabe resolver
+// (dataset es la configuración de data/*Config.json del conjunto de datos de la API, o null si no existe)
 function validateApi(api, dataset) {
 	const apiconfig = api.config;
 	if (dataset == null)
-		throw new Error(`There is no dataset configured in this server for the API "${apiconfig.apiId}"`);
+		throw new Error(`There is no dataset "${apiconfig.dataset ?? apiconfig.apiId}" in this server. ` +
+			'Use the "dataset" field to indicate the dataset of the API');
 	
 	// elementos del modelo
 	const ids = new Set();

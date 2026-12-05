@@ -1,5 +1,6 @@
 {
   "apiId": "worldclim",
+  "dataset": "worldclim",
   "versionCode": 1,
   "options": {
     "compactQueries": true,
@@ -1045,7 +1046,7 @@
     },
     {
       "id": "avgpixelvaluesinbox",
-      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a bounding box (with parameters  \"north\", \"south\", \"west\", and \"east\" in WGS84) in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). By default, the average gives the same weight to every cell; with the optional parameter \"weighted\" set to true, each cell is weighted by its area (proportional to the cosine of its latitude), which avoids a bias towards high latitudes in large areas. This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
       "template": "select AVG(?value) as ?avgval ?month COUNT(?cell) as ?ncells ?raster ?var ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://raster.gsic.uva.es/ontology/lat> ?lat ;\n    <http://raster.gsic.uva.es/ontology/lng> ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value }\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\nGROUP BY ?month ?raster ?var ?grid\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "avgval",
@@ -1103,6 +1104,11 @@
           "optional": true
         },
         {
+          "label": "weighted",
+          "type": "boolean",
+          "optional": true
+        },
+        {
           "label": "limit",
           "type": "integer",
           "optional": true
@@ -1117,7 +1123,7 @@
     },
     {
       "id": "avgpixelvaluesinpolygonGEO",
-      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a polygon (described in WKT with parameter \"polygon\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
+      "description": "Retrieve the average values (variable \"avgval\") with their optional months (variable \"month\") of the pixels of the cells (variable \"ncells\" projects the number of cells contained) whose centroids are inside a polygon (described in WKT with parameter \"polygon\") in a grid (can be constrained with the optional \"grid\" parameter) of a raster (can be constrained with the optional \"raster\" parameter) with a variable (can be constrained with the optional \"var\" parameter). Rasters can be optionally restricted to climate rasters (parameter \"isClimate\") or weather rasters (parameter \"isWeather\") and optionally refer to a year (parameter \"year\"). By default, the average gives the same weight to every cell; with the optional parameter \"weighted\" set to true, each cell is weighted by its area (proportional to the cosine of its latitude), which avoids a bias towards high latitudes in large areas. This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
       "template": "select AVG(?value) as ?avgval ?month COUNT(?cell) as ?ncells ?raster ?var ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  {{^raster}}#{{/raster}}VALUES ?raster { {{#raster}} <{{{.}}}>{{/raster}} }\n\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>, ?wkt ) )\n\n  ?pixel <http://raster.gsic.uva.es/ontology/hasLocation> ?cell ;\n    <http://raster.gsic.uva.es/ontology/hasMeasurement> ?mes .\n  ?mes <http://raster.gsic.uva.es/ontology/hasValue> ?value .\n  OPTIONAL { ?mes <http://raster.gsic.uva.es/ontology/belongsToBand>/<http://raster.gsic.uva.es/ontology/hasMonth> ?month }\n\n  ?raster {{#isClimate}}a <http://raster.gsic.uva.es/ontology/ClimateRaster> ; {{/isClimate}}{{#isWeather}}a <http://raster.gsic.uva.es/ontology/WeatherRaster> ; {{/isWeather}}<http://raster.gsic.uva.es/ontology/containsPixel> ?pixel ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n{{#year}}\n  ?raster <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#startDate> ?sd ;\n    <http://purl.org/dc/terms/temporal>/<http://www.w3.org/ns/dcat#endDate> ?ed . \n  FILTER (year(?sd) <= {{.}})\n  FILTER (year(?ed) >= {{.}})\n{{/year}}}\nGROUP BY ?month ?raster ?var ?grid\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "avgval",
@@ -1160,6 +1166,11 @@
         {
           "label": "year",
           "type": "integer",
+          "optional": true
+        },
+        {
+          "label": "weighted",
+          "type": "boolean",
           "optional": true
         },
         {
