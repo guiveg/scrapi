@@ -1,0 +1,14 @@
+# Sistema y dependencias
+.DS_Store
+node_modules/
+logs/
+
+# Rásteres (no caben en GitHub)
+rasters/
+
+# Configuración local con credenciales (se publican plantillas *.example)
+data/config.js
+data/users.json
+
+# Notas de pruebas locales
+docs/

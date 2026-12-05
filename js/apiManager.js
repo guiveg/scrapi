@@ -1,5 +1,4 @@
-const fs = require('fs'); // para servir ficheros
-const _ = require('underscore');
+const fs = require('fs'); // para servir ficheros de dumps
 const { v4: uuidv4 } = require('uuid');
 const nodemailer = require("nodemailer");
 
@@ -7,6 +6,7 @@ const config = require('../data/config'); // para las URLs y locations
 const logger = require('./logger'); // para el logging
 const modelValidator = require('./modelValidator'); // para validar las configuraciones de las APIs
 const dataManager = require('./dataManager'); // para los datos
+//const sparqlClient = require('./sparqlClient'); // para eliminar los limiters (en caso de mod de API)
 const util = require('./util'); // para ficheros
 
 const dirApiPath = './' + config.apisPath + '/';
@@ -14,10 +14,10 @@ const dirUsersPath = './' + config.dataPath + '/';
 const usersFilePath = dirUsersPath + config.usersFile;
 
 // objeto con todas las APIs (accesibles por clave)
-var users = {};
+var users = Object.create(null);
 
 // objeto con todas las APIs (accesibles por clave)
-var apis = {};
+const apis = Object.create(null);
 
 /** 
  * @swagger 
@@ -27,9 +27,11 @@ var apis = {};
  *   - name: api 
  *     description: Operations with CRAFT APIs
  *   - name: resource
- *     description: Resource operations with a SCRAPI API
+ *     description: Resource operations with a CRAFTS API
  *   - name: query
- *     description: Query operations with a SCRAPI API
+ *     description: Query operations with a CRAFTS API
+ *   - name: dump
+ *     description: Dump operations with a CRAFTS API 
  * 
  * components:
  *   schemas:
@@ -83,6 +85,9 @@ var apis = {};
  *               created:
  *                 type: string
  *                 format: date-time
+ *               modified:
+ *                 type: string
+ *                 format: date-time
  *               readToken:
  *                 type: string
  *               writeToken:
@@ -107,6 +112,29 @@ var apis = {};
  *       properties:
  *         apiId:
  *           type: string
+ *         versionCode:
+ *           type: integer
+ *         options:
+ *           type: object
+ *           additionalProperties: false
+ *           properties:
+ *             compactQueries:
+ *               type: boolean
+ *             singletonArrays:
+ *               type: string
+ *               enum: [collapse, keep]
+ *             cache:
+ *               type: object
+ *               additionalProperties: false
+ *               properties:
+ *                 resourceTTL:
+ *                   type: integer
+ *                 resourceSliding:
+ *                   type: boolean
+ *                 queryTTL:
+ *                   type: integer
+ *                 querySliding:
+ *                   type: boolean
  *         endpoints:
  *           type: array
  *           items:
@@ -124,6 +152,12 @@ var apis = {};
  *               httpMethod:
  *                 type: string
  *                 enum: [GET, POST]
+ *               maxConcurrentQueries:
+ *                 type: integer
+ *               resourcePage:
+ *                 type: integer
+ *               limit:
+ *                 type: integer
  *               authInfo:
  *                 type: object
  *                 additionalProperties: false
@@ -140,8 +174,6 @@ var apis = {};
  *                 type: object
  *                 additionalProperties: false
  *                 properties:
- *                   id:
- *                     type: string
  *                   sparqlURI:
  *                     type: string
  *                     format: uri
@@ -198,6 +230,8 @@ var apis = {};
  *                       type: string
  *                     limit:
  *                       type: number
+ *                     offset:
+ *                       type: number
  *                     targetId:
  *                       type: string
  *                     embed:
@@ -205,7 +239,7 @@ var apis = {};
  *                     writeonly:
  *                       type: boolean
  *                   required: [label, endpoint]
- *               dprops:
+ *               props:
  *                 type: array
  *                 items:
  *                   type: object
@@ -215,61 +249,107 @@ var apis = {};
  *                       type: string
  *                     endpoint:
  *                       type: string
- *                     iri:
+ *                     proptype:
+ *                       type: string
+ *                       enum: [datatype, object]
+ *                     propiri:
  *                       type: string
  *                       format: uri
- *                     inv:
- *                       type: boolean
- *                     restrictions:
- *                       type: array
- *                       items:
- *                         type: string
- *                     altResult:
+ *                     propexpr:
  *                       type: string
- *                     altVariable:
- *                       type: string
- *                     orderBy:
- *                       type: string
- *                     limit:
- *                       type: number
- *                     writeonly:
- *                       type: boolean
- *                   required: [label, endpoint, iri]
- *               oprops:
- *                 type: array
- *                 items:
- *                   type: object
- *                   additionalProperties: false
- *                   properties:
- *                     label:
- *                       type: string
- *                     endpoint:
- *                       type: string
- *                     iri:
- *                       type: string
- *                       format: uri
- *                     inv:
- *                       type: boolean
- *                     restrictions:
- *                       type: array
- *                       items:
- *                         type: string
- *                     altResult:
- *                       type: string
- *                     altVariable:
- *                       type: string
- *                     orderBy:
- *                       type: string
- *                     limit:
- *                       type: number
  *                     targetId:
  *                       type: string
  *                     embed:
  *                       type: boolean
  *                     writeonly:
  *                       type: boolean
- *                   required: [label, endpoint, iri]
- *             required: [id, types, dprops, oprops]
+ *                     restrictions:
+ *                       type: array
+ *                       items:
+ *                         type: string
+ *                     altResult:
+ *                       type: string
+ *                     altVariable:
+ *                       type: string
+ *                     orderBy:
+ *                       type: string
+ *                     limit:
+ *                       type: number
+ *                     offset:
+ *                       type: number
+ *                   required: [label, endpoint, proptype]
+ *                   oneOf:
+ *                     - properties:
+ *                         propiri:
+ *                           type: string
+ *                           format: uri
+ *                       required:
+ *                         - propiri
+ *                     - properties:
+ *                         propexpr:
+ *                           type: string
+ *                       required:
+ *                         - propexpr
+ *               joins:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   additionalProperties: false
+ *                   properties:
+ *                     label:
+ *                       type: string
+ *                     endpoint:
+ *                       type: string
+ *                     source:
+ *                       type: string
+ *                     inputRegex:
+ *                       type: string
+ *                     inputRegexGroup:
+ *                       type: integer
+ *                     inputTransform:
+ *                       type: string
+ *                     proptype:
+ *                       type: string
+ *                       enum: [datatype, object]
+ *                     propiri:
+ *                       type: string
+ *                       format: uri
+ *                     propexpr:
+ *                       type: string
+ *                     targetId:
+ *                       type: string
+ *                     embed:
+ *                       type: boolean
+ *                     nodistinct:
+ *                       type: boolean
+ *                     restrictions:
+ *                       type: array
+ *                       items:
+ *                         type: string
+ *                     altResult:
+ *                       type: string
+ *                     altVariable:
+ *                       type: string
+ *                     orderBy:
+ *                       type: string
+ *                     limit:
+ *                       type: number
+ *                   required: [label, endpoint, source, proptype]
+ *                   oneOf:
+ *                     - properties:
+ *                         propiri:
+ *                           type: string
+ *                           format: uri
+ *                       required:
+ *                         - propiri
+ *                     - properties:
+ *                         propexpr:
+ *                           type: string
+ *                       required:
+ *                         - propexpr
+ *               notest:
+ *                 type: boolean
+ *             required: [id]
  *         queryTemplates:
  *           type: array
  *           items:
@@ -283,6 +363,8 @@ var apis = {};
  *               description:
  *                 type: string
  *               template:
+ *                 type: string
+ *               define:
  *                 type: string
  *               variables:
  *                 type: array
@@ -302,8 +384,10 @@ var apis = {};
  *                     optional:
  *                       type: boolean
  *                   required: [label, type]
+ *               notest:
+ *                 type: boolean
  *             required: [id, endpoint, template, variables, parameters]
- *       required: [apiId, endpoints, model, queryTemplates]
+ *       required: [apiId, versionCode, endpoints, model, queryTemplates]
  *
  *     ApiResponse:
  *       type: object
@@ -338,7 +422,7 @@ async function init() {
 		logger.info('There is a users file');
 		try {
 			users = await util.loadFile(usersFilePath);
-			logger.info('Users loaded');
+			logger.info('Users loaded');			
 			// una vez cargado el fichero de usuarios, inicializo las APIS
 			for (let login in users) {
 				const user = users[login];				
@@ -349,14 +433,14 @@ async function init() {
 						let confExiste = await util.checkFile(path);
 						if (confExiste) {
 							// cargo api del fichero
-							let apiConfig = await util.loadFile(path);
+							const apiConfig = await util.loadFile(path);
 							// analizo si la api cargada es correcta
-							if (apiConfig.apiId != undefined && apiConfig.apiId === apiId) {			
+							if (apiConfig.apiId != null && apiConfig.apiId === apiId) {			
 								// 2021-07-11 dejo de validar el modelo al iniciar, se supone que se hizo bien en su momento
 								// etiqueta correcta... pido validación del modelo
 								//await modelValidator.validateAPIConfig(apiConfig, {quuid: 'init', apiId: apiId});
-								// configuración validada => creo la API
-								createAPI(apiId, apiConfig);							
+								// configuración validada => creo la API y guardo
+								apis[apiId] = createAPI(apiConfig);
 								// ha ido bien
 								logger.info('The initialization of the API "' +apiId + '" has succeeded');							
 							} else throw new Error("The configuration has a wrong apiId");
@@ -395,17 +479,48 @@ async function init() {
 	}
 }
 
-
-function createAPI(apiId, apiConfig) {
-	// inicializo la api
-	apis[apiId] = {};
-	// guardo la configuración de la API
-	apis[apiId].config = apiConfig;
-	// inicializo la caché de la API
-	apis[apiId].cache = {};
-	_.each(apis[apiId].config.model, (el) => {
-		apis[apiId].cache[el.id] = {};	
-	});
+function createAPI(config, test) {
+	// copia profunda de la configuración
+	const apiConfig = structuredClone(config);
+	if (test) {
+		// en modo test cambio el id
+		apiConfig.apiId = `${apiConfig.apiId}_testing`;
+		// y desactivo la compactación de consultas
+		apiConfig.options ??= {};
+		apiConfig.options.compactQueries = false;
+	}
+ 	// inicializo la api con la configuración (inmutable)
+	const api = {
+		config: Object.freeze(apiConfig)
+	};	
+	// inicializo modelById
+	api.modelById = Object.create(null);
+	for (const el of api.config.model)
+		api.modelById[el.id] = el;
+	// inicializo qtempsById
+	api.qtempsById = Object.create(null);
+	for (const qt of api.config.queryTemplates)
+		api.qtempsById[qt.id] = qt;
+	// inicializo endpointsById
+	api.endpointsById = Object.create(null);
+	for (const ep of api.config.endpoints) {
+		api.endpointsById[ep.id] = ep;
+		// oct-26: si hay sparqlUpdate, incluyo endpoint de actualización normalizado
+		if (ep.sparqlUpdate) {
+			const epu = {
+				...ep.sparqlUpdate,
+				id: ep.id + "_update"
+			}
+			// replico info del endpoint contenedor si no estuviera incluida
+			epu.sparqlURI ??= ep.sparqlURI;
+			epu.graphURI ??= ep.graphURI;
+			epu.httpMethod ??= ep.httpMethod;
+			epu.authInfo ??= ep.authInfo;
+			// guardo
+			api.endpointsById[epu.id] = epu;
+		}
+	}
+	return api;
 }
 
 
@@ -431,12 +546,12 @@ function retrieveApiOwner(apiId) {
 				return login;
 		}
 	}
-	return undefined; // si no hay coincidencia
+	return null; // si no hay coincidencia
 }
 function validarTokenApi(token, apiId, escritura) {
 	// obtengo owner de la api
 	const owner = retrieveApiOwner(apiId);
-	if (owner != undefined) {
+	if (owner != null) {
 		// comparo primero con el token de escritura (válido también para lectura)
 		if (token === users[owner].apis[apiId].writeToken)
 			return true;
@@ -451,7 +566,7 @@ function validarTokenApi(token, apiId, escritura) {
   * @swagger 
   * /users: 
   *   get: 
-  *     summary: Get the list of SCRAPI users (requires root access)
+  *     summary: Get the list of CRAFTS users (requires root access)
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -476,7 +591,7 @@ function validarTokenApi(token, apiId, escritura) {
 async function getUsers(req, res, next) {
 	// sólo acceso root
 	if (req.login !== 'root') {
-		objresp = {};
+		const objresp = {};
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
 		res.errorMessage = objresp.message;
@@ -494,7 +609,7 @@ async function getUsers(req, res, next) {
   * @swagger 
   * /users: 
   *   post: 
-  *     summary: Create a SCRAPI user
+  *     summary: Create a CRAFTS user
   *     tags: 
   *       - user
   *     operationId: postUser
@@ -521,13 +636,13 @@ async function getUsers(req, res, next) {
   */ 
 async function postUser(req, res, next) {
 	// extraigo la info de usuario (ya validado por openApiValidator)
-	let userInfo = req.body;
+	const userInfo = req.body;
 		
 	// pregenero objeto de respuesta
-	let objresp = {};	
+	const objresp = {};	
 	
 	// compruebo si ya existe el login 
-	if (users[userInfo.login] != undefined) {
+	if (users[userInfo.login] != null) {
 		objresp.status = 400;
 		objresp.message = 'Login already exists';
 		res.errorMessage = objresp.message;
@@ -664,16 +779,16 @@ async function activateUser(req, res, next) {
 	const actKey = req.params.actKey;
 	
 	// inicializo objeto respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si existe el usuario
-	if (users[login] == undefined) {
+	if (users[login] == null) {
 		// no existe...
 		objresp.status = 404;
 		objresp.message = 'User not found';
 		res.errorMessage = objresp.message;
 	} // compruebo si el usuario requiere activación
-	else if (users[login].activationKey == undefined) {
+	else if (users[login].activationKey == null) {
 		// ya activado...
 		objresp.status = 400;
 		objresp.message = 'Invalid request. User already activated';
@@ -715,7 +830,7 @@ async function activateUser(req, res, next) {
   * @swagger 
   * /users/{login}: 
   *   get: 
-  *     summary: Get a SCRAPI user
+  *     summary: Get a CRAFTS user
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -751,7 +866,7 @@ async function getUser(req, res, next) {
 	// extraigo login
 	const login = req.params.login;
 	// inicializo objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	res.type('json');
 	// compruebo si tiene permiso
 	if (req.login !== 'root' && req.login !== login) {
@@ -759,7 +874,7 @@ async function getUser(req, res, next) {
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
 		res.errorMessage = objresp.message;
-	} else if (users[login] == undefined) { // compruebo si existe el usuario
+	} else if (users[login] == null) { // compruebo si existe el usuario
 		// no existe...
 		objresp.status = 404;
 		objresp.message = 'User not found';
@@ -777,7 +892,7 @@ async function getUser(req, res, next) {
   * @swagger 
   * /users/{login}: 
   *   put: 
-  *     summary: Update a SCRAPI user
+  *     summary: Update a CRAFTS user
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -826,10 +941,10 @@ async function putUser(req, res, next) {
 	// extraigo login
 	const login = req.params.login;
 	// extraigo la info de usuario (ya validado por openApiValidator)
-	let userInfo = req.body;
+	const userInfo = req.body;
 		
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si tiene permiso
 	if (req.login !== 'root' && req.login !== login) {
@@ -842,7 +957,7 @@ async function putUser(req, res, next) {
 	}
 
 	// compruebo que ya exista el login 
-	if (users[login] == undefined) {
+	if (users[login] == null) {
 		objresp.status = 404;
 		objresp.message = 'User not found';
 		res.errorMessage = objresp.message;
@@ -897,7 +1012,6 @@ async function putUser(req, res, next) {
 }
 
 
-
 /** 
   * @swagger 
   * /users/{login}: 
@@ -939,7 +1053,7 @@ async function deleteUser(req, res, next) {
 	const login = req.params.login;
 		
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si tiene permiso
 	if (login === 'root' || (req.login !== 'root' && req.login !== login) ) {
@@ -952,7 +1066,7 @@ async function deleteUser(req, res, next) {
 	}
 
 	// compruebo que ya exista el login 
-	if (users[login] == undefined) {
+	if (users[login] == null) {
 		objresp.status = 404;
 		objresp.message = 'User not found';
 		res.errorMessage = objresp.message;
@@ -968,7 +1082,9 @@ async function deleteUser(req, res, next) {
 			delete apis[apiId];			
 			// elimino fichero con la configuración
 			const path = dirApiPath + apiId + ".json";
-			await util.deleteFile(path);
+			await util.deleteFile(path);						
+			// pido al dumpManager que borre todo lo de dicha API
+			await dumpManager.deleteApi(apiId);
 			// mensaje para el log...
 			logger.info('API "' + apiId + '" has been deleted');
 		} 
@@ -998,13 +1114,14 @@ async function deleteUser(req, res, next) {
 }
 
 
+
 // FUNCIONES PARA DEVOLVER EL LISTADO DE APIS Y CADA API (su configuración)
 
 /** 
   * @swagger 
   * /apis: 
   *   get: 
-  *     summary: Get the list of the configured APIs through SCRAPI
+  *     summary: Get the list of the configured APIs through CRAFTS
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1035,10 +1152,10 @@ async function deleteUser(req, res, next) {
   */ 
 function getApis(req, res, next) {
 	// devuelvo las apis registradas
-	let salida = [];	
+	const salida = [];	
 	for (let apiId in apis) {
 		// para cada api registrada...
-		let apires = {
+		const apires = {
 			"apiId": apiId,
 			"url": config.scheme + '://' + config.authority
 				+ config.prepath + '/' + config.apisPath + '/' + apiId
@@ -1094,11 +1211,11 @@ async function getApi(req, res, next) {
 	const apiId = req.params.apiId;
 	
 	// si hay token hay que mirar si es válido
-	if (req.token != undefined) {
+	if (req.token != null) {
 		const valido = validarTokenApi(req.token, apiId, false);
 		if (!valido) {
 			// sin autorización
-			let objresp = {};
+			const objresp = {};
 			objresp.status = 401;
 			objresp.message = 'Unauthorized. Your token is not valid';
 			res.errorMessage = objresp.message;
@@ -1108,9 +1225,9 @@ async function getApi(req, res, next) {
 	}
 	
 	// compruebo si existe la api
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe...
-		let objresp = {};
+		const objresp = {};
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
 		res.errorMessage = objresp.message;
@@ -1121,21 +1238,21 @@ async function getApi(req, res, next) {
 	// todo ok, devuelvo la configuración
 	res.type('json');
 	// sólo muestro info acceso endpoints si es el dueño de la API o root
-	if (req.token != undefined || (req.login !== 'root' && retrieveApiOwner(apiId) !== req.login) ) {
+	if (req.token != null || (req.login !== 'root' && retrieveApiOwner(apiId) !== req.login) ) {
 		// hay que borrar authinfo en la respuesta...
-		const eps = apis[apiId].config.endpoints; // guardo para luego
-		apis[apiId].config.endpoints =[];
-		// rehago info endpoints
-		for (let i=0; i<eps.length; i++) {
-			let ep = _.omit(eps[i], 'authInfo'); // clon sin authInfo			
-			if (ep.sparqlUpdate != undefined)
-				ep.sparqlUpdate = _.omit(ep.sparqlUpdate, 'authInfo'); // clon sin authInfo			
-			apis[apiId].config.endpoints.push(ep);
-		}
+		const config = {
+			...apis[apiId].config,
+			endpoints: apis[apiId].config.endpoints.map(endpoint => {
+				const { authInfo, ...ep } = endpoint;
+				if (ep.sparqlUpdate) {
+					const { authInfo, ...sparqlUpdate } = ep.sparqlUpdate;
+					ep.sparqlUpdate = sparqlUpdate;
+				}
+			return ep;
+			})
+		};
 		// mando la api
-		res.send( apis[apiId].config );
-		// restauro la info de endpoints
-		apis[apiId].config.endpoints = eps;	
+		res.send(config);
 	}
 	else // devuelvo la API completa
 		res.send( apis[apiId].config );
@@ -1200,13 +1317,13 @@ async function putApi(req, res, next) {
 	const apiconf = req.body;
 		
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
-	// obtengo owner de la API (undefined si no existe)
-	const owner = retrieveApiOwner(apiId);
+	// obtengo owner de la API (si no existe lo asigno a req.login)
+	const owner = retrieveApiOwner(apiId) ?? req.login;
 	
 	// compruebo si tiene permiso para seguir
-	if (req.login !== 'root' && owner != undefined && owner !== req.login) {
+	if (req.login !== 'root' && owner !== req.login) {
 		// ni es root, ni la API está por definir, ni es el dueño de la API
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
@@ -1215,25 +1332,40 @@ async function putApi(req, res, next) {
 		return;		
 	}	
 	
-	// analizo si la api cargada es correcta
-	if (apiconf.apiId != undefined && apiconf.apiId === apiId) {
-		// etiqueta correcta... pido validación del modelo
-		try {
-			await modelValidator.validateAPIConfig(apiconf, {quuid: req.quuid, apiId: apiId});
-		} catch(err) {
-			objresp.status = 400;
-			objresp.message = 'Invalid API configuration: ' + err.message;
-			res.errorMessage = objresp.message;
-			res.status(objresp.status).send(objresp);
-			return;
-		}
-	} else {
+	// compruebo si apiId es correcto
+	if (apiconf.apiId == null || apiconf.apiId !== apiId) {
 		objresp.status = 400;
 		objresp.message = 'Invalid API configuration: the configuration has a wrong apiId';
 		res.errorMessage = objresp.message;
 		res.status(objresp.status).send(objresp);
 		return;
 	}
+	
+	// creamos una api de test a partir de la configuración y la validamos a ver si es correcta
+	const apitest = createAPI(apiconf, true);
+	try {
+		await modelValidator.validateApi(apitest, {quuid: req.quuid, apiId: apitest.config.apiId});		
+	} catch(err) {
+		objresp.status = 400;
+		objresp.message = 'Invalid API configuration: ' + err.message;
+		res.errorMessage = objresp.message;
+		res.status(objresp.status).send(objresp);
+		//console.error(err.stack);
+		return;		
+	}
+	
+	// ha ido bien, borramos la caché de la api de test
+	dataManager.cleanAPICache(apitest.config.apiId);
+	//sparqlClient.removeLimiters(apitest.config.apiId);
+	
+	// lo mismo si existía una api previa
+	if (apis[apiId] != null) {
+		dataManager.cleanAPICache(apiId);
+		//sparqlClient.removeLimiters(apiId);
+	}
+	
+	// ahora creamos la api que vamos a guardar
+	const api = createAPI(apiconf);
 	
 	// guardamos la configuración en un fichero
 	try {
@@ -1247,38 +1379,40 @@ async function putApi(req, res, next) {
 		res.status(objresp.status).send(objresp);
 		return;
 	}
-
-	// opción por defecto es una actualización
-	objresp.status = 200;
-	objresp.message = 'API "' + apiId + '" has been updated';
 	
 	// si es una api nueva...
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		objresp.status = 201;
-		objresp.message = 'API "' + apiId + '" has been created';
-		
+		objresp.message = 'API "' + apiId + '" has been created';		
 		// guardo referencia a la api con su dueño y genero tokens de acceso
-		users[req.login].apis[apiId] = {
+		users[owner].apis[apiId] = {
 			created: new Date().toISOString(),
 			readToken: uuidv4(), 
 			writeToken:	uuidv4()
 		};
-		// hay que guardar fichero de usuarios
-		try {
-			// guardo el fichero de usuarios
-			await util.saveFile(usersFilePath, users);		
-		} catch(err) {
-			// error en el guardado de la lista
-			objresp.status = 500;
-			objresp.message = 'API creation error: ' + err.message;
-			res.errorMessage = objresp.message;
-			res.status(objresp.status).send(objresp);
-			return;
-		}
+	}
+	else {	// es una actualización
+		objresp.status = 200;
+		objresp.message = 'API "' + apiId + '" has been updated';
+		// añado campo de modified
+		users[owner].apis[apiId].modified = new Date().toISOString();
 	}
 	
-	// configuración validada => creo la API (y piso lo que había si es una actualización)
-	createAPI(apiId, apiconf);
+	// hay que guardar fichero de usuarios y pedir inicialización al dumpManager
+	try {
+		// guardo el fichero de usuarios
+		await util.saveFile(usersFilePath, users);
+	} catch(err) {
+		// error en el guardado de la lista
+		objresp.status = 500;
+		objresp.message = 'API creation error: ' + err.message;
+		res.errorMessage = objresp.message;
+		res.status(objresp.status).send(objresp);
+		return;
+	}
+	
+	// configuración validada => guardo la API (y piso lo que había si es una actualización)
+	apis[apiId] = api;
 	logger.info(objresp.message);
 		
 	// preparo la ruta y url para incluir en objresp
@@ -1302,7 +1436,7 @@ async function putApi(req, res, next) {
   * @swagger 
   * /apis/{apiId}/tokens: 
   *   post: 
-  *     summary: Regenerate the access tokens of a SCRAPI API
+  *     summary: Regenerate the access tokens of a CRAFTS API
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1339,16 +1473,16 @@ async function regenerateTokens(req, res, next) {
 	const apiId = req.params.apiId;
 	
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si tiene permiso
 	const owner = retrieveApiOwner(apiId);
-	if (req.login !== 'root' && owner != undefined && owner !== req.login) {
+	if (req.login !== 'root' && owner != null && owner !== req.login) {
 		// ni es root, ni la API está por definir, ni es el dueño de la API
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
 		res.errorMessage = objresp.message;
-	} else if (apis[apiId] == undefined) { // // compruebo si existe la api
+	} else if (apis[apiId] == null) { // // compruebo si existe la api
 		// no existe...
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
@@ -1419,11 +1553,11 @@ async function cleanCacheApi(req, res, next) {
 	const apiId = req.params.apiId;
 	
 	// inicializo objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si tiene permiso
 	const owner = retrieveApiOwner(apiId);
-	if (req.login !== 'root' && owner != undefined && owner !== req.login) {
+	if (req.login !== 'root' && owner != null && owner !== req.login) {
 		// ni es root, ni la API está por definir, ni es el dueño de la API
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
@@ -1433,31 +1567,24 @@ async function cleanCacheApi(req, res, next) {
 	}
 	
 	// compruebo si existe la api
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe...
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
 		res.errorMessage = objresp.message;
 		res.status(objresp.status).send(objresp);
-	} else { 
-		// existe, limpio la caché
-		apis[apiId].cache = {};
-		_.each(apis[apiId].config.model, (el) => {
-			apis[apiId].cache[el.id] = {};	
-		});
-		
-		// limpio también la caché de consultas con los endpoints de la API
-		// inicializo uris de los endpoints para borrar las consutas de la caché
-		let esuris = {};
-		_.each(apis[apiId].config.endpoints, (ep) => {
-			esuris[ep.sparqlURI] = true;
-			if (ep.sparqlUpdate != undefined)
-				esuris[ep.sparqlUpdate.sparqlURI] = true;
-		});
-	
-		// borro consultas de la caché para las esuris
-		for (let esuri in esuris)
-			dataManager.cleanCachedQueriesEndpoint(esuri);	
+	}
+	else {
+		// existe, solicito al dataManager
+		try {
+			dataManager.cleanAPICache(apiId);
+		} catch(err) {
+			objresp.status = 500;
+			objresp.message = 'Clean cache error: ' + err.message;
+			res.errorMessage = objresp.message;
+			res.status(objresp.status).send(objresp);
+			//console.error(err.stack);
+		}
 			
 		// la limpieza de la caché ha ido bien, devuelvo resultado
 		objresp.status = 200;
@@ -1513,11 +1640,11 @@ async function deleteApi(req, res, next) {
 	const apiId = req.params.apiId;
 	
 	// inicializo objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// compruebo si tiene permiso
 	const owner = retrieveApiOwner(apiId);
-	if (req.login !== 'root' && owner != undefined && owner !== req.login) {
+	if (req.login !== 'root' && owner != null && owner !== req.login) {
 		// ni es root, ni la API está por definir, ni es el dueño de la API
 		objresp.status = 403;
 		objresp.message = 'Forbidden';
@@ -1527,7 +1654,7 @@ async function deleteApi(req, res, next) {
 	}
 	
 	// compruebo si existe la api
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe...
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
@@ -1537,13 +1664,16 @@ async function deleteApi(req, res, next) {
 		try {
 			// elimino toda la información de la API
 			delete apis[apiId];
-			
+					
+			// borro los limiters de la API
+			//sparqlClient.removeLimiters(apiId);
+	
 			// elimino fichero con la configuración
 			const path = dirApiPath + apiId + ".json";
-			await util.deleteFile(path);
+			await util.deleteFile(path);		
 			
 			// borro API de los usuarios y actualizo fichero usuarios			
-			if (owner != undefined) {
+			if (owner != null) {
 				delete users[owner].apis[apiId];
 				await util.saveFile(usersFilePath, users);
 			}
@@ -1641,10 +1771,10 @@ async function getResource(req, res, next) {
 	const iri = req.query.iri;
 	
 	// pregenero objeto de respuesta
-	let objresp = {};	
+	const objresp = {};	
 	
 	// si hay token hay que mirar si es válido para lectura
-	if (req.token != undefined) {
+	if (req.token != null) {
 		const valido = validarTokenApi(req.token, apiId, false);
 		if (!valido) {
 			// sin autorización
@@ -1657,7 +1787,7 @@ async function getResource(req, res, next) {
 	}
 	
 	// compruebo que la api exista
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe la api
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
@@ -1667,8 +1797,8 @@ async function getResource(req, res, next) {
 	} 
 	
 	// compruebo que exista el id correspondiente en el modelo de la configuración	
-	const mel = _.find(apis[apiId].config.model, (el) => el.id === id);
-	if (mel != undefined) {
+	const mel = apis[apiId].modelById[id];
+	if (mel != null) {
 		// compruebo que la iri esté bien formada
 		try {
 			// lanza una excepción si iri no está bien formada: https://developer.mozilla.org/en-US/docs/Web/API/URL/URL
@@ -1682,20 +1812,23 @@ async function getResource(req, res, next) {
 		}
 		
 		// petición correcta, preparo objeto con la petición
-		let obj = {};
-		obj.api = apis[apiId]; // meto la API completa
-		obj.id = id;
-		obj.iris = [];
-		obj.iris.push(iri);
+		const obj = {
+			api: apis[apiId], // meto la API completa
+			id: id,
+			iris: [ iri ] // incluyo en un array para resolverlo igual que getResources
+		};
 		
 		try {
 			// recupero datos
-			const datos = await dataManager.getData(obj, {quuid: req.quuid, apiId: apiId});
+			const datos = await dataManager.getData(obj, {quuid: req.quuid, apiId});
 			// incorporo cachedResources y rasterReads para el log
 			res.cachedResources = datos.cachedResources;
-			res.rasterReads = datos.rasterReads;	
+			res.rasterReads = datos.rasterReads;
+			// incorporo consultas para el log
+			//res.numberOfQueries = datos.numberOfQueries;
+			//res.allQueries = datos.allQueries;			
 			// si hay salida la devuelvo
-			if (datos.data != undefined && datos.data.length == 1) {
+			if (datos.data != null && datos.data.length == 1) {
 				res.type('json');
 				res.send( datos.data[0] );
 				return;
@@ -1705,7 +1838,9 @@ async function getResource(req, res, next) {
 			objresp.status = err.code == 429? 429 : 500;
 			objresp.message = 'Extraction error: ' + err.message;
 			res.errorMessage = objresp.message;
-			res.status(objresp.status).send(objresp);
+			res.status(objresp.status).send(objresp);			
+			//console.error(err.stack);
+			
 			return;
 		}
 	} else {
@@ -1812,13 +1947,13 @@ async function getResources(req, res, next) {
 	// extraigo parámetros de la URL
 	const apiId = req.params.apiId;
 	const id = req.query.id;
-	let iris = req.query.iris;
+	const iris = req.query.iris;
 	
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// si hay token hay que mirar si es válido para lectura
-	if (req.token != undefined) {
+	if (req.token != null) {
 		const valido = validarTokenApi(req.token, apiId, false);
 		if (!valido) {
 			// sin autorización
@@ -1831,7 +1966,7 @@ async function getResources(req, res, next) {
 	}
 	
 	// compruebo que la api exista
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe la api
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
@@ -1840,13 +1975,13 @@ async function getResources(req, res, next) {
 		return;
 	}
 		
-	// compruebo que exista el id correspondiente en el modelo de la configuración	
-	let mel = _.find(apis[apiId].config.model, (el) => el.id === id);
-	if (mel != undefined) {
+	// compruebo que exista el id correspondiente en el modelo de la configuración
+	const mel = apis[apiId].modelById[id];
+	if (mel != null) {
 		// el tipo es correcto, miro si hay namespace
 		const ns = req.query.ns;
 		const nspref = req.query.nspref;
-		if (ns != undefined && nspref != undefined) {
+		if (ns != null && nspref != null) {
 			// hago las sustituciones que hagan falta
 			const nsprefplus = nspref + ':';
 			for (let i=0; i<iris.length; i++) {
@@ -1857,9 +1992,9 @@ async function getResources(req, res, next) {
 		
 		// compruebo que las iris estén bien formadas
 		try {
-			for (let i=0; i<iris.length; i++) {
+			for (const iri of iris) {
 				// lanza una excepción si iri no está bien formada: https://developer.mozilla.org/en-US/docs/Web/API/URL/URL
-				new URL(iris[i]);
+				new URL(iri);
 			}
 		} catch(error) {
 			objresp.status = 400;
@@ -1870,29 +2005,34 @@ async function getResources(req, res, next) {
 		}			
 		
 		// petición correcta, preparo objeto con la petición
-		let obj = {};
-		obj.api = apis[apiId]; // meto la API completa
-		obj.id = id;
-		obj.iris = iris;	
+		const obj = {
+			api: apis[apiId], // meto la API completa
+			id: id,
+			iris: [...new Set(iris)] // quito posibles repeticiones
+		};
 
 		try {
 			// recupero datos
-			let datos = await dataManager.getData(obj, {quuid: req.quuid, apiId: apiId});
+			const datos = await dataManager.getData(obj, {quuid: req.quuid, apiId});
 			// incorporo cachedResources y rasterReads para el log
 			res.cachedResources = datos.cachedResources;
-			res.rasterReads = datos.rasterReads;	
+			res.rasterReads = datos.rasterReads;
+			// incorporo consultas para el log
+			//res.numberOfQueries = datos.numberOfQueries;
+			//res.allQueries = datos.allQueries;			
 			// si hay salida la devuelvo
-			if (datos.data != undefined) {
+			if (datos.data != null) {
 				res.type('json');
 				res.send( datos.data );
 				return;
 			}	
-		} catch(err) {
-			// compruebo si incluye un código de error, en otro caso habrá que asumir que el error es del servidor
-			objresp.status = err.code? err.code : 500;
+		} catch(err) {			
+			// compruebo si es error 429, en otro caso habrá que asumir que el error es del servidor
+			objresp.status = err.code == 429? 429 : 500;
 			objresp.message = 'Extraction error: ' + err.message;
 			res.errorMessage = objresp.message;
 			res.status(objresp.status).send(objresp);
+			//console.error(err.stack);
 			return;
 		}
 	} else {
@@ -1911,6 +2051,7 @@ async function getResources(req, res, next) {
 	res.status(objresp.status).send(objresp);
 	return;	
 }
+
 
 
 
@@ -1993,10 +2134,10 @@ async function answerQuery(req, res, next) {
 	const id = req.query.id;
 		
 	// pregenero objeto de respuesta
-	let objresp = {};
+	const objresp = {};
 	
 	// si hay token hay que mirar si es válido para lectura
-	if (req.token != undefined) {
+	if (req.token != null) {
 		const valido = validarTokenApi(req.token, apiId, false);
 		if (!valido) {
 			// sin autorización
@@ -2009,7 +2150,7 @@ async function answerQuery(req, res, next) {
 	}
 	
 	// compruebo que la api exista
-	if (apis[apiId] == undefined) {
+	if (apis[apiId] == null) {
 		// no existe la api
 		objresp.status = 404;
 		objresp.message = 'API not found: "' + apiId + '" is not registered';
@@ -2019,15 +2160,15 @@ async function answerQuery(req, res, next) {
 	} 
 	
 	// recupero la plantilla de la consulta
-	let qtemp = _.find(apis[apiId].config.queryTemplates, (el) => el.id === id);
-	if (qtemp) {	
+	const qtemp = apis[apiId].qtempsById[id];	
+	if (qtemp != null) {	
 		// preparo objeto auxiliar para la consulta
-		let aux = {};
+		const aux = {};
 		// meto cada parámetro en el objeto auxiliar
 		for (let i=0; i<qtemp.parameters.length; i++) {				
 			const par = qtemp.parameters[i];
 			// si existe el parámetro en la petición...
-			if (req.query[par.label])
+			if (req.query[par.label] != null)
 				aux[par.label] = req.query[par.label];
 		}
 		// valido parámetros de la consulta (y hago conversiones de parámetros si hace falta)
@@ -2042,20 +2183,18 @@ async function answerQuery(req, res, next) {
 		}
 		
 		// obtengo endpoint
-		const endpoint = _.find(apis[apiId].config.endpoints, el => el.id === qtemp.endpoint);		
+		//const endpoint = apis[apiId].endpointsById[qtemp.endpoint];
 		try {
 			// obtengo resultados de la consulta
-			let out = await dataManager.answerQuery(endpoint, qtemp, aux, {quuid: req.quuid, apiId: apiId});
-			//let datos = await dataManager.answerQuery(endpoint, qtemp, aux, req.quuid, prefixes);
+			const datos = await dataManager.answerQuery(apis[apiId], qtemp, aux, {quuid: req.quuid, apiId});
 		
 			// si hay salida la devuelvo
-			if (out) {
-				res.type('json');				
+			if (datos != null) {
+				res.type('json');
 				// incorporo si está cacheado y rasterReads para el log
-				res.cachedQuery = out.cachedQuery;
-				res.rasterReads = out.rasterReads;
-				// devuelvo los datos
-				res.send( out.datos );
+				res.cachedQuery = datos.cachedQuery;
+				res.rasterReads = datos.rasterReads;
+				res.send( datos.data );
 				return;
 			}
 			else { // 2024-6-12: si no devuelve datos hay un problema
@@ -2066,11 +2205,13 @@ async function answerQuery(req, res, next) {
 				res.status(objresp.status).send(objresp);
 			}
 		} catch(err) {
-			// compruebo si incluye un código de error, en otro caso habrá que asumir que el error es del servidor
-			objresp.status = err.code? err.code : 500;
+			// compruebo si es error 429, en otro caso habrá que asumir que el error es del servidor
+			objresp.status = err.code == 429? 429 : 500;
 			objresp.message = 'Query error: ' + err.message;
 			res.errorMessage = objresp.message;
-			res.status(objresp.status).send(objresp);
+			res.status(objresp.status).send(objresp);			
+			//console.error(err.stack);
+			
 			return;
 		}
 	} else {
@@ -2088,53 +2229,6 @@ async function answerQuery(req, res, next) {
 	res.errorMessage = objresp.message;
 	res.status(objresp.status).send(objresp);
 	return;	
-}
-
-
-
-
-// FUNCIÓN PARA LIMPIAR LOS RECURSOS ANTIGUOS DE LA CACHÉ
-function cleanCache() {
-	// inicializo logmess
-	let logmess = {};
-	logmess.info = 'Cache cleaned';	
-	logmess.started = new Date().toISOString();
-	logmess.resourcesCached = {};
-	
-	// obtengo timestamp límite para borrar de la caché
-	const timeNow = new Date().getTime();
-	//const timeThreshold = timeNow - 120000; // 2 minutos!!!
-	const timeThreshold = timeNow - 24*60*60*1000*config.daysCache; // timestamp límite
-
-	// analizo la caché de cada api
-	for (let apiId in apis) {
-		// inicializo
-		logmess.resourcesCached[apiId] = {
-			inspected: 0,
-			cleaned: 0		
-		};
-		for (let mel in apis[apiId].cache) {
-			// iris de mel a borrar
-			let irisBorrar = [];			
-			for (let iri in apis[apiId].cache[mel]) {
-				logmess.resourcesCached[apiId].inspected++; // un recurso más inspeccionado...
-				if (apis[apiId].cache[mel][iri].timestampCache < timeThreshold)
-					irisBorrar.push(iri); // incluyo en la lista de borrrados
-			}
-			// actualizo borrados
-			logmess.resourcesCached[apiId].cleaned += irisBorrar.length;
-			// y los borro de la caché
-			for (let i=0; i<irisBorrar.length; i++)
-				delete apis[apiId].cache[mel][irisBorrar[i]];
-		}
-	}
-	
-	// pido también la limpieza de las consultas cacheadas
-	logmess.queriesCached = dataManager.cleanCachedQueries(timeThreshold);	
-	
-	// hago el log
-	logmess.ended = new Date().toISOString();
-	logger.info(logmess)
 }
 
 
@@ -2162,7 +2256,5 @@ module.exports = {
 	getResource,
 	getResources,
 	
-	answerQuery,
-	
-	cleanCache
+	answerQuery
 }

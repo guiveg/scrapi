@@ -1,26 +1,124 @@
 const config = require('../data/config');
-const sparqlClient = require('./sparqlClient');
-const queryTemplates = require('../data/queryTemplates'); // para preparar las consultas
-const util = require('./util'); // para el hash de las consultas
-
-const wcc = require('../data/worldClimConfig.json');
+//const dlc = require('../data/dasolidarConfig.json');
+//const dasolidarProcessor = require('./dasolidarProcessor');
 const rasterManager = require('./rasterManager');
-const worldClimProcessor = require('./worldClimProcessor');
+const util = require('./util'); // para el hash de las consultas
+const logger = require('./logger'); // para el logging
+const proj4 = require('proj4'); // para conversiones crs
 const mustache = require('mustache');
+const { LRUCache } = require('lru-cache');
 
-const pagina = 100; // paginación de consultas
+// cargo configuraciones y procesadores
+const apiconfs = {
+	worldclim : require('../data/worldClimConfig.json'),
+	dasolidar : require('../data/dasolidarConfig.json')
+}
+const processors = {
+	worldclim : require('./worldClimProcessor'),
+	dasolidar : require('./dasolidarProcessor')
+}
 
-let cachedQueries = {};
+// EPSG:25830
+// cargo la definición para poder hacer conversiones
+proj4.defs("EPSG:25830","+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs");
+
+
+// CACHÉ
+// inicializo la caché => global para todo CRAFTS
+const cache = new LRUCache({
+	maxSize: config.defaultOptions.cache.maxSize,
+	sizeCalculation: obj =>	Buffer.byteLength(JSON.stringify(obj), "utf8"),
+	ttl: config.defaultOptions.cache.ttl,
+	ttlAutopurge: config.defaultOptions.cache.ttlAutopurge,
+	updateAgeOnGet: config.defaultOptions.cache.updateAgeOnGet,
+	// mantenimiento del índice con el borrado aquí
+	dispose(value, key, reason) {
+		const parts = key.split("|");
+		// sólo debería habe 3 partes
+		if (parts.length !== 3)
+	        return;
+		if (parts[1] === "__Q__") // consulta parametrizada
+			cacheQtempsIndex[parts[0]]?.delete(parts[2]);
+		else // recurso
+			cacheModelIndex[parts[0]]?.[parts[1]]?.delete(parts[2]);
+
+		/* log de recursos
+		if (parts[1] !== "__Q__") {
+		logger.debug({
+			apiId: parts[0],
+			type: parts[1] === "__Q__" ? "query-template" : "resource",
+			key,
+			reason,
+			info: "Cache entry removed and index updated"
+		});
+		}*/
+	}
+});
+
+// ÍNDICE CACHÉ
+// inicializo cacheModelIndex y cacheQtempsIndex => global para todo CRAFTS
+const cacheModelIndex = Object.create(null);
+const cacheQtempsIndex = Object.create(null);
+
+
+// LIMPIEZA DE LA CACHÉ POR API
+function cleanAPICache(apiId, onlyQT) {
+	// onlyQT se usa tras las actualizaciones de recursos
+	if (apiId == null)
+		return;
+	if (!cacheModelIndex[apiId] && !cacheQtempsIndex[apiId])
+	    return;
+	//console.log(`Cleaning cache for API ${apiId}`);
+	const start = Date.now();
+	let ne = 0;
+	let nq = 0;
+	// primero vacío los recursos de la caché, usando el índice
+	if (!onlyQT && cacheModelIndex[apiId]) {
+		for (const melId in cacheModelIndex[apiId]) {
+			for (const iri of [...cacheModelIndex[apiId][melId]]) {
+				const key = `${apiId}|${melId}|${iri}`;
+				cache.delete(key);
+				ne++;
+			}
+		}
+		// borro el índice de recursos de la api
+		delete cacheModelIndex[apiId];
+	}
+	// en todos casos vacío las consultas parametrizadas
+	if (cacheQtempsIndex[apiId]) {
+		for (const hash of [...cacheQtempsIndex[apiId]]) {		
+			const key = `${apiId}|__Q__|${hash}`;
+			cache.delete(key);
+			nq++;
+		}
+		// borro el índice de consultas de la api
+		delete cacheQtempsIndex[apiId];
+	}
+	// log
+	const elapsed = Date.now() - start;
+	logger.debug({
+		apiId,
+		nents: ne,
+		nqueries: nq,
+		elapsed,
+		info: 'API cache cleaned'
+	});
+}
 
 
 // FUNCIÓN PARA RESPONDER A UNA CONSULTA PARAMETRIZADA
-async function answerQuery(endpoint, qtemp, aux, qinfo) {
-	// preparo objeto con las consultas del endpoint si hace falta
-	const esuri = endpoint.sparqlURI;
-	if (cachedQueries[esuri] == undefined)
-		cachedQueries[esuri] = {};
+async function answerQuery(api, qtemp, aux, qinfo) {
+	// 2021-02-02: cacheo consultas
+	// 2021-07-12: reajusto el cacheo de consultas, agrupando por cada uri del punto sparql (esuri)
+	// oct-26: cacheo por api
+	
+	// cojo el apiId por comodidad
+	const apiId = api.config.apiId;
+	
+	// recupero el endpoint
+	const endpoint = api.endpointsById[qtemp.endpoint];
 
-	// obtengo el hash de las consultas
+	// obtengo el hash de la consulta
 	const objaux = {
 		ep: endpoint,
 		qt: qtemp,
@@ -28,72 +126,44 @@ async function answerQuery(endpoint, qtemp, aux, qinfo) {
 	}
 	const hash = util.getHash(objaux);
 	
-	// inicializo salida
-	const out = {
-		cachedQuery: true,
+	// preparo la clave con el id de la api y el hash
+	const key = `${apiId}|__Q__|${hash}`;
+	
+	// recupero de la caché
+	const getOptions = api.config.options?.cache?.querySliding == null ? 
+		{} : { updateAgeOnGet: api.config.options.cache.querySliding };
+	const salida = {
+		data: qinfo.nocache? null : cache.get(key, getOptions),
+		cachedQuery : true,
 		rasterReads: 0
 	};
-
-	// si no está cacheada hay que hacer la consulta...
-	if (cachedQueries[esuri][hash] == undefined) {
-		// no hay caché...
-		out.cachedQuery = false;
 	
-		// inicializo caché
-		cachedQueries[esuri][hash] = {}; // inicializo
+	// si no está en la caché, hay que hacer la consulta
+	if (!salida.data) {	
+		// compruebo que la consulta está definida en la configuración
+		if (apiconfs[apiId].queryTemplates.includes(qtemp.id)) {
+			const result = await processors[apiId].answerQuery(endpoint, qtemp, aux, qinfo);
+			salida.data = result.data;
+			salida.rasterReads = result.rasterReads ?? 0;
+		}
 		
-		// aquí puenteo la consulta: sólo las definidas en wcc
-		if (wcc.queryTemplates.includes(qtemp.id)) 		
-			[out.rasterReads, cachedQueries[esuri][hash].datos] = await worldClimProcessor.answerQuery(endpoint, qtemp, aux, qinfo);
-		else
-			cachedQueries[esuri][hash].datos = await sparqlClient.queryEndpoint(endpoint, qtemp.template, aux, qinfo);
-		cachedQueries[esuri][hash].timestampCache = new Date().getTime();
-		// 2024-6-12: si no devuelve datos hay un problema
-		if (!cachedQueries[esuri][hash].datos) {
-			// no guardo datos y devuelvo null (se tratará en el apiManager)
-			delete cachedQueries[esuri][hash];
+		// caso null, sólo aplicaría si no hay soporte a la consulta
+		if (!salida.data)
 			return null;
+			
+		// actualizo la caché
+		if (!qinfo.nocache) {
+			salida.cachedQuery = false;
+			const setOptions = api.config.options?.cache?.queryTTL == null ? 
+				{} : { ttl: api.config.options.cache.queryTTL };
+			cache.set(key, salida.data, setOptions);
+			// actualizo el índice
+			cacheQtempsIndex[apiId] ??= new Set();
+			cacheQtempsIndex[apiId].add(hash);
 		}
 	}
 	
-	// incluyo los datos
-	out.datos = cachedQueries[esuri][hash].datos;
-	
-	// devuelvo
-	return out;
-}
-
-// FUNCIÓN PARA LIMPIAR LA CACHÉ DE CONSULTAS POR THRESHOLD
-function cleanCachedQueries(timeThreshold) {
-	// obtengo timestamp límite para borrar de la caché
-	const timeNow = new Date().getTime();
-	// inicializo
-	let summary = {
-		inspected: 0,
-		cleaned: 0		
-	};
-	// itero por cada esuri
-	for (let esuri in cachedQueries) {
-		// consultas a borrar
-		let hashesBorrar = [];	
-		for (let hash in cachedQueries[esuri]) {
-			summary.inspected++; // una consulta más inspeccionada...
-			if (cachedQueries[esuri][hash].timestampCache < timeThreshold)
-				hashesBorrar.push(hash); // incluyo en la lista de borrrados
-		}
-		// actualizo borrados
-		summary.cleaned += hashesBorrar.length;
-		// y los borro de la caché
-		for (let i=0; i<hashesBorrar.length; i++)
-			delete cachedQueries[esuri][hashesBorrar[i]];	
-	}	
-	return summary;
-}
-
-// FUNCIÓN PARA LIMPIAR LA CACHÉ DE CONSULTAS POR ENDPOINT
-// se usa en las escrituras para limpiar las consultas cacheadas
-function cleanCachedQueriesEndpoint(esuri) {
-	cachedQueries[esuri] = {};
+	return salida;
 }
 
 
@@ -101,29 +171,36 @@ function cleanCachedQueriesEndpoint(esuri) {
 // obtengo datos de un conjunto de iris de un determinado tipo
 // se utiliza el modelo de la caché para ver qué datos extraer
 async function getData(obj, qinfo, writeonlytoo) {
-	// modificación para tipos de elementos writeonly
-	if (writeonlytoo == undefined)
+	// 2021-mar modificación para tipos de elementos writeonly
+	if (writeonlytoo == null)
 		writeonlytoo = false;
 
-	// compruebo si el tipo de datos existe en el modelo
-	//let mel = _.find(obj.api.config.model, (el) => el.id === obj.id);
-	const mel = obj.api.config.model.find((el) => el.id === obj.id);
-	if (mel == undefined)
+	// compruebo si el tipo de datos existe en el modelo crafts
+	const mel = obj.api.modelById[obj.id];
+	if (mel == null)
 		throw Error("Check your model, incorrect data type => " + obj.id);
 	
-	//console.log(mel);
-	
-	// inicializo la salida
+	// tipo correcto, inicializo la salida
 	const salida = {
 		cachedResources: 0,
 		rasterReads: 0,
-		data: []	
-	}
+		data: []
+	};
 	
-	// me baso en wcc
-	const wconfig = wcc.config
-	const wcel = wcc.model[mel.id];
-	//console.log(wcel);
+	// recupero la configuración de la api y del modelo raster
+	const apiId = obj.api.config.apiId;
+	const apiconf = apiconfs[apiId].config;
+	const confmel = apiconfs[apiId].model[mel.id];
+	
+	// inicializaciones caché
+	const getOptions = obj.api.config.options?.cache?.resourceSliding == null ? 
+		{} : { updateAgeOnGet: obj.api.config.options.cache.resourceSliding };
+	const setOptions = obj.api.config.options?.cache?.resourceTTL == null ? 
+		{} : { ttl: obj.api.config.options.cache.resourceTTL };
+	cacheModelIndex[apiId] ??= Object.create(null);
+	cacheModelIndex[apiId][mel.id] ??= new Set();
+	const melIndex = cacheModelIndex[apiId][mel.id];
+	const keypref = `${apiId}|${mel.id}|`;	
 	
 	// procedimiento:
 	// 1) Primera pasada para preparar las representaciones de los recursos sin acceso a rasters
@@ -131,42 +208,36 @@ async function getData(obj, qinfo, writeonlytoo) {
 	// 3) Segunda pasada para incluir las representaciones y postcondiciones
 	
 	// 1) Primera pasada para preparar las representaciones de los recursos sin acceso a rasters	
-	// inicializo un timestamp para la caché
-	const tc = new Date().getTime();
-	// inicializo el objeto de rasters
+	// inicializo el array de rasters
 	let objrasters = [];
-	for (const key in wcel.template) {
-		if (wcel.template[key].type === "raster") {
+	for (const key in confmel.template) {
+		if (confmel.template[key].type === "raster") {
 			objrasters.push({
 				"key" : key,
-				"pathTemplate" : wcel.template[key].pathTemplate,
+				"pathTemplate" : confmel.template[key].pathTemplate,
 				"paths" : {}
 			});
 		}
 	}
 	// vamos con la primera pasada de las iris
-	const cachediris = {}; // marco los cacheados para no pasar varias veces las postcondiciones
+	const guardar = Object.create(null); // meto aquí los objetos a guardar (los no cacheados)
 	for (const iri of obj.iris) {
-		if (obj.api.cache[mel.id][iri]) {
-			cachediris[iri] = true;
-			salida.cachedResources++;
-		}	
+		if (melIndex.has(iri))
+			salida.cachedResources++; // para logging
 		else { // si no está en la caché hay que obtener los datos
 			// inicializo el recurso
-			obj.api.cache[mel.id][iri] = {
+			guardar[iri] = {
 				"iri" : iri ,
-				"timestampCache" : tc ,
 				"json" : { "iri" : iri }
 			};
-			const target = obj.api.cache[mel.id][iri];
 			
 			// preparo objeto de parámetros
 			const pars = {};
-			if (wcel.regex) {
-				const regexPars = wcel.regexPars.map( el => el.par );
+			if (confmel.regex) {
+				const regexPars = confmel.regexPars.map( el => el.par );
 				
 				// preparo expresión regular
-				const re = new RegExp(wcel.regex);
+				const re = new RegExp(confmel.regex);
 				
 				// la activo con la iri del recurso
 				const match = iri.match(re);
@@ -175,7 +246,7 @@ async function getData(obj, qinfo, writeonlytoo) {
 				if (match) {
 					// match[0] es el match completo; los grupos empiezan en 1
 					const groups = match.slice(1);
-					wcel.regexPars.forEach( (def, i) => {
+					confmel.regexPars.forEach( (def, i) => {
 						if (def.type === 'number')
 							pars[def.par] = groups[i]? Number(groups[i]) : null;
 						else
@@ -183,9 +254,9 @@ async function getData(obj, qinfo, writeonlytoo) {
 					});
 					
 					// proceso configPars
-					if (wcel.configPars) {
-						for (const op of wcel.configPars) {
-							let val = wconfig[op.key0];
+					if (confmel.configPars) {
+						for (const op of confmel.configPars) {
+							let val = apiconf[op.key0];
 							// extraigo el valor en key1 (si existe)
 							if (op.key1 != null && Number.isInteger(op.key1)) 
 								val = val[op.key1]; // lo tomo como un array
@@ -198,9 +269,10 @@ async function getData(obj, qinfo, writeonlytoo) {
 					
 					// hago los checks
 					let pasachecks = true;
-					if (wcel.checks) {
-						for (const check of wcel.checks) {
+					if (confmel.checks) {
+						for (const check of confmel.checks) {
 							const checkexpr = mustache.render(check, pars);
+							//console.log(checkexpr + " > ", eval(checkexpr));
 							if (!eval(checkexpr)) {
 								pasachecks = false;
 								break;	
@@ -209,10 +281,14 @@ async function getData(obj, qinfo, writeonlytoo) {
 					}
 					
 					// proceso exprPars si pasó los checks
-					if (pasachecks && wcel.exprPars) {
-						for (const exprel of wcel.exprPars) {
+					if (pasachecks && confmel.exprPars) {
+						for (const exprel of confmel.exprPars) {
 							// paso el mustache a la expresión
-							const expr = mustache.render(exprel.value, pars);							
+							const expr = mustache.render(exprel.value, pars);
+												
+							//console.log(exprel.par); // 
+							//console.log(expr); //												
+							
 							// extraigo el valor
 							pars[exprel.par] = eval(expr);
 						}
@@ -222,46 +298,64 @@ async function getData(obj, qinfo, writeonlytoo) {
 					
 					// preparo la representación siguiendo la plantilla
 					if (pasachecks) {
-						for (const key in wcel.template) {
+						for (const key in confmel.template) {
 							try { // si falla un elemento lo elimino
 								// obtengo el elemento de la plantilla
-								const tel = wcel.template[key];
-								
+								const tel = confmel.template[key];
 								// si es un raster apunto al recurso para extraer los datos luego
 								if (tel.type === 'raster') {
-									const orel = objrasters.find( el => el.key === key);									
+									const orel = objrasters.find( el => el.key === key);
 									// preparo el path
-									const path = mustache.render(orel.pathTemplate, pars);									
-									// inicializo el path si hace falta
-									if (!orel.paths[path]) {
-										orel.paths[path] = {
-											"iris" : [],
-											"cols" : [],
-											"rows" : []											
+									const path = mustache.render(orel.pathTemplate, pars);
+									// si no hay path, continuamos
+									if (!path || path === "")
+										continue;
+									// inicializo el path si es necesario
+									orel.paths[path] ??= {};
+									// caso "tile"
+									if (tel.access === "tile") {
+										orel.paths[path].tile ??= {
+											"iris": [],
+											"requests": []
 										};
+										// guardo recurso y petición
+										orel.paths[path].tile.iris.push(iri);
+										orel.paths[path].tile.requests.push( {
+											"blockColumn": pars.blockColumn,
+											"blockRow": pars.blockRow,
+											"block": pars.gridConfig.block
+										} );
 									}
-									// guardo el recurso										
-									orel.paths[path].iris.push(iri);
-									orel.paths[path].cols.push(pars.column);
-									orel.paths[path].rows.push(pars.row);
+									else if (tel.access === "pixel") {
+										orel.paths[path].pixel ??= {
+											"iris": [],
+											"requests": []
+										};
+										// guardo recurso y petición
+										orel.paths[path].pixel.iris.push(iri);
+										orel.paths[path].pixel.requests.push( {
+											"column": pars.column,
+											"row": pars.row
+										} );
+									}
 								}
 								else {
 									// extraigo el valor con Mustache
-									target.json[key] = mustache.render(tel.value, pars);
+									guardar[iri].json[key] = mustache.render(tel.value, pars);
 							
-									//console.log(key, target.json[key]);
+									//console.log(key, guardar[iri].json[key]); //
 							
 									// hago manipulaciones dependiendo del caso
 									if (tel.type === 'number')
-										target.json[key] = Number(target.json[key]);								
+										guardar[iri].json[key] = Number(guardar[iri].json[key]);								
 									else if (tel.type === 'json') // si es un json...
-										target.json[key] = JSON.parse(target.json[key]);
+										guardar[iri].json[key] = JSON.parse(guardar[iri].json[key]);
 									else if (tel.type === 'expr') // y si es una expresión...
-										target.json[key] = eval(target.json[key]);
+										guardar[iri].json[key] = eval(guardar[iri].json[key]);
 								}														
 							} catch(err) { // ante un error simplemente elimino el valor
-								//console.log(err); // TODO: quitar
-								delete target.json[key];					
+								//console.log(err); // 
+								delete guardar[iri].json[key];					
 							}
 						}
 					}					
@@ -270,47 +364,66 @@ async function getData(obj, qinfo, writeonlytoo) {
 		}
 	}
 	
-	// 2) Proceso los rasters para incluir los valores	
+	// 2) Proceso los rasters para incluir los valores
 	//console.log("objrasters: ", objrasters);
+	const readers = {
+		tile: rasterManager.readTiles,
+		pixel: rasterManager.readPixels
+	};
 	for (const objr of objrasters) {
-		for (const path in objr.paths) {
-			if (objr.paths[path].iris.length > 0) {				
+		for (const [path, pathObj] of Object.entries(objr.paths)) {
+			for (const access of ["tile", "pixel"]) {
+				const target = pathObj[access];
+				if (!target) 
+					continue;				
+				let out;
 				try {
-					const pixels = await rasterManager.getPixels(path, 
-						objr.paths[path].rows, objr.paths[path].cols);
-					// incremento num de rasters leídos
-					salida.rasterReads++;
-					// guardo si hay valor
-					for (let i=0; i<objr.paths[path].iris.length; i++) {
-						if (pixels[i] != null) {
-							const iri = objr.paths[path].iris[i];
-							const target = obj.api.cache[mel.id][iri];
-							target.json[objr.key] = pixels[i];
-						}
-					}
-				} catch(err) {
-					// si falla no hago nada, ni siquiera muestro el error
-					// esto es porque puedo pedir rasters que no existan
-					//console.log(err);					
+					out = await readers[access](path, target.requests);
 				}
+				catch (err) {
+					// aquí sólo se ignoran errores de acceso al raster
+					// idealmente se distinguirá más adelante ENOENT de otros errores
+					console.error(`Raster read failed (${access}, ${path}):`, err.message);
+					continue;
+				}
+				if (out.results.length !== target.iris.length) {
+					throw new Error(
+						`Número de resultados inesperado para ${path}: ` +
+						`${out.results.length} resultados para ` +
+						`${target.iris.length} recursos`);
+				}
+				salida.rasterReads += out.rasterReads;
+				for (let i = 0; i < target.iris.length; i++)
+					guardar[target.iris[i]].json[objr.key] = out.results[i];
 			}
 		}
 	}
 	
-	// 3) Segunda pasada para incluir las representaciones y postcondiciones
-	for (const iri of obj.iris) {		
-		const target = obj.api.cache[mel.id][iri];
-		
-		// proceso postcondiciones SI NO ESTABA CACHEADO
-		if (!cachediris[iri] && wcel.postconditions) {
-			for (const pc of wcel.postconditions) {			
-				//console.log(target.json);			
-				//console.log(pc);
-				eval(pc);
+	// 3) Segunda pasada para recuperar las representaciones, tratar las postcondiciones y EL CACHEO
+	for (const iri of obj.iris) {
+		// inicializo puntero al recurso
+		let target = guardar[iri];
+		// inicializo clave en la caché
+		const key = keypref + iri;
+		// target existe si lo acabo de crear
+		if (target != null) {
+			// proceso postcondiciones si las hay
+			if (confmel.postconditions) {
+				for (const pc of confmel.postconditions) {			
+					//console.log(target.json);			
+					//console.log(pc);
+					eval(pc);
+				}
 			}
+			// guardo en la caché 
+			cache.set(key, target, setOptions);
+			// actualizo el índice
+			melIndex.add(iri);
 		}
+		else // sólo hay que recuperarlo de la caché
+			target = cache.get(key, getOptions);		
 		
-		// incluyo el json
+		// incluyo el json en la salida
 		salida.data.push(target.json);
 	}
 	
@@ -318,37 +431,44 @@ async function getData(obj, qinfo, writeonlytoo) {
 	return salida;
 }
 
-// soporte a herencias
+
+// 2021-11-05 soporte a herencias
 // devuelvo un mel extendido a partir de las herencias
-function getExtendedMel(apiconfig, mel) {
-	if (mel.extends === undefined) // caso sin herencias
-		return mel;
-	// caso con herencias, preparamos un nuevo mel	
-	let melext = {
-		"id": mel.id,
-		"dprops": [ ],
-		"oprops": [ ],      
-	    "types": [ ]
-	};
-	let melev = mel;
-	while (melev != null) {
-		// combinación de dprops, oprops y otypes
-		melext.dprops = melext.dprops.concat(melev.dprops);
-		melext.oprops = melext.oprops.concat(melev.oprops);
-		melext.types = melext.types.concat(melev.types);
-		if (melev.extends != undefined) // siguiente elemento
-			//melev = _.find(apiconfig.model, (el) => el.id === melev.extends);
-			melev = apiconfig.model.find(el => el.id === melev.extends);
-		else 
-			melev = null;
-	} 	
-	return melext;
+function getExtendedMel(api, mel) {
+	// sept-26: revisado
+    const melext = {
+        id: mel.id,
+        props: [],
+        types: [],
+        joins: []
+    };
+
+    const visited = new Set();
+    let melev = mel;
+
+    while (melev) {
+        if (visited.has(melev.id))
+            throw new Error(`Inheritance cycle detected for ${melev.id}`);
+
+        visited.add(melev.id);
+
+        melext.props.push(...(melev.props || []));
+        melext.types.push(...(melev.types || []));
+        melext.joins.push(...(melev.joins || []));
+
+        if (melev.extends == null)
+            break;
+
+        melev = api.modelById[melev.extends];
+        if (!melev)
+            throw new Error(`Parent model not found`);
+    }
+
+    return melext;
 }
 
 module.exports = {
 	answerQuery,
 	getData,
-	getExtendedMel,
-	cleanCachedQueries,
-	cleanCachedQueriesEndpoint
+	cleanAPICache
 }
