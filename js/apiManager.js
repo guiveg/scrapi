@@ -534,6 +534,13 @@ async function getIndex(req, res, next) {
 }
 
 
+// CÓDIGO HTTP DE UN ERROR
+// dic-26: los procesadores marcan los errores del cliente con err.code (400, 429...)
+function errorStatus(err) {
+	return Number.isInteger(err?.code) && err.code >= 400 && err.code < 500 ? err.code : 500;
+}
+
+
 // FUNCIONES DE USUARIOS
 function retrieveUser(login) {
 	return users[login];
@@ -1584,6 +1591,7 @@ async function cleanCacheApi(req, res, next) {
 			res.errorMessage = objresp.message;
 			res.status(objresp.status).send(objresp);
 			//console.error(err.stack);
+			return;
 		}
 			
 		// la limpieza de la caché ha ido bien, devuelvo resultado
@@ -1834,8 +1842,8 @@ async function getResource(req, res, next) {
 				return;
 			}
 		} catch(err) {
-			// compruebo si es error 429, en otro caso habrá que asumir que el error es del servidor
-			objresp.status = err.code == 429? 429 : 500;
+			// errores del cliente (4xx, p.ej. 400 o 429), en otro caso habrá que asumir que el error es del servidor
+			objresp.status = errorStatus(err);
 			objresp.message = 'Extraction error: ' + err.message;
 			res.errorMessage = objresp.message;
 			res.status(objresp.status).send(objresp);			
@@ -2027,8 +2035,8 @@ async function getResources(req, res, next) {
 				return;
 			}	
 		} catch(err) {			
-			// compruebo si es error 429, en otro caso habrá que asumir que el error es del servidor
-			objresp.status = err.code == 429? 429 : 500;
+			// errores del cliente (4xx, p.ej. 400 o 429), en otro caso habrá que asumir que el error es del servidor
+			objresp.status = errorStatus(err);
 			objresp.message = 'Extraction error: ' + err.message;
 			res.errorMessage = objresp.message;
 			res.status(objresp.status).send(objresp);
@@ -2205,8 +2213,8 @@ async function answerQuery(req, res, next) {
 				res.status(objresp.status).send(objresp);
 			}
 		} catch(err) {
-			// compruebo si es error 429, en otro caso habrá que asumir que el error es del servidor
-			objresp.status = err.code == 429? 429 : 500;
+			// errores del cliente (4xx, p.ej. 400 o 429), en otro caso habrá que asumir que el error es del servidor
+			objresp.status = errorStatus(err);
 			objresp.message = 'Query error: ' + err.message;
 			res.errorMessage = objresp.message;
 			res.status(objresp.status).send(objresp);			
