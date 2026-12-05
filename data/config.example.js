@@ -17,11 +17,9 @@ const config = {
 	// p.ej. "192.0.2.10" o ["192.0.2.10", "192.0.2.11"]
 	trustProxy: false,
 	
-	// límite de peticiones por cliente (dic-26); null para desactivarlo
-	rateLimit: {
-		windowMs: 60 * 1000, // 1 minuto
-		limit: 600
-	},
+	// límite de peticiones por cliente (dic-26); desactivado si es null o no está
+	// p.ej. { windowMs: 60 * 1000, limit: 600 } para 600 peticiones por minuto
+	rateLimit: null,
 	
 	// validación de las respuestas contra el esquema OpenAPI (dic-26)
 	// por defecto sólo fuera de producción (NODE_ENV !== "production")
