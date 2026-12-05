@@ -179,7 +179,8 @@ async function getData(obj, qinfo, writeonlytoo) {
 	const salida = {
 		cachedResources: 0,
 		rasterReads: 0,
-		data: []
+		data: [],
+		notFound: [] // dic-26: iris que no corresponden a ningún recurso
 	};
 	
 	// recupero la configuración de la api y del modelo raster
@@ -234,6 +235,8 @@ async function getData(obj, qinfo, writeonlytoo) {
 			
 			// preparo objeto de parámetros
 			const pars = {};
+			// dic-26: la iri sólo es válida si encaja en la regex y pasa los checks
+			let valida = !confmel.regex;
 			if (confmel.regex) {
 				const regexPars = confmel.regexPars.map( el => el.par );
 				
@@ -280,6 +283,7 @@ async function getData(obj, qinfo, writeonlytoo) {
 							}
 						}
 					}
+					valida = pasachecks;
 					
 					// proceso exprPars si pasó los checks
 					if (pasachecks && confmel.exprPars) {
@@ -362,6 +366,11 @@ async function getData(obj, qinfo, writeonlytoo) {
 					}					
 				}
 			}
+			// dic-26: si la iri no es válida, no hay recurso (ni se cachea ni se devuelve)
+			if (!valida) {
+				delete guardar[iri];
+				salida.notFound.push(iri);
+			}
 		}
 	}
 	
@@ -435,6 +444,9 @@ async function getData(obj, qinfo, writeonlytoo) {
 		}
 		else // ya lo recuperé de la caché en la primera pasada
 			target = cacheados[iri];		
+		// iri no válida (está en salida.notFound)
+		if (target == null)
+			continue;
 		
 		// incluyo el json en la salida
 		salida.data.push(target.json);
@@ -445,43 +457,15 @@ async function getData(obj, qinfo, writeonlytoo) {
 }
 
 
-// 2021-11-05 soporte a herencias
-// devuelvo un mel extendido a partir de las herencias
-function getExtendedMel(api, mel) {
-	// sept-26: revisado
-    const melext = {
-        id: mel.id,
-        props: [],
-        types: [],
-        joins: []
-    };
-
-    const visited = new Set();
-    let melev = mel;
-
-    while (melev) {
-        if (visited.has(melev.id))
-            throw new Error(`Inheritance cycle detected for ${melev.id}`);
-
-        visited.add(melev.id);
-
-        melext.props.push(...(melev.props || []));
-        melext.types.push(...(melev.types || []));
-        melext.joins.push(...(melev.joins || []));
-
-        if (melev.extends == null)
-            break;
-
-        melev = api.modelById[melev.extends];
-        if (!melev)
-            throw new Error(`Parent model not found`);
-    }
-
-    return melext;
+// CONFIGURACIÓN DEL CONJUNTO DE DATOS DE UNA API (null si no hay)
+// dic-26: la usa el validador de configuraciones de APIs
+function datasetConfig(apiId) {
+	return Object.hasOwn(apiconfs, apiId) ? apiconfs[apiId] : null;
 }
 
 module.exports = {
 	answerQuery,
 	getData,
-	cleanAPICache
+	cleanAPICache,
+	datasetConfig
 }
