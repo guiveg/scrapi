@@ -55,7 +55,7 @@ Deployment behind a reverse proxy
 SCRAPI can be served under a path prefix, e.g. `https://scrapi.gsic.uva.es/v2`, with a reverse proxy that strips the prefix (nginx: `location /v2/ { proxy_pass http://<host>:<port>/; }`). Then:
 
 * Set `prepath: "/v2"` and the public `authority` in `./data/config.js`, so that the URLs in the responses are correct.
-* Set `trustProxy` to the IP of the proxy. Otherwise every request will seem to come from the proxy, which affects the logs, the analytics and the rate limit (`rateLimit`).
+* Set `trustProxy` to the IP of the proxy. Otherwise every request will seem to come from the proxy, which affects the logs, the analytics and the optional rate limit (`rateLimit`).
 
 
 Tests

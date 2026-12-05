@@ -231,11 +231,13 @@ function initServer() {
 	});
 	app.use('/logs', express.static('logs'));
 	
-	// dic-26: límite de peticiones por cliente (configurable en config.rateLimit; null lo desactiva)
-	if (config.rateLimit !== null) {
+	// dic-26: límite de peticiones por cliente, sólo si se configura en config.rateLimit
+	// (desactivado por defecto: los topes de cada petición ya protegen el servicio, y un cliente
+	// como Climatica no debería quedarse sin servicio por un usuario que pida muchas cosas)
+	if (config.rateLimit != null) {
 		app.use(rateLimit({
-			windowMs: config.rateLimit?.windowMs ?? 60 * 1000,
-			limit: config.rateLimit?.limit ?? 600,
+			windowMs: config.rateLimit.windowMs ?? 60 * 1000,
+			limit: config.rateLimit.limit ?? 600,
 			standardHeaders: 'draft-8',
 			legacyHeaders: false,
 			handler: (req, res) => {

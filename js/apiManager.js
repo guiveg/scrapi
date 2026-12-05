@@ -1849,12 +1849,7 @@ async function getResource(req, res, next) {
 				res.send( datos.data[0] );
 				return;
 			}
-			// dic-26: la iri no corresponde a ningún recurso de este tipo
-			objresp.status = 404;
-			objresp.message = 'Resource not found: the "iri" does not correspond to a resource of type "' + id + '"';
-			res.errorMessage = objresp.message;
-			res.status(objresp.status).send(objresp);
-			return;
+
 		} catch(err) {
 			// errores del cliente (4xx, p.ej. 400 o 429), en otro caso habrá que asumir que el error es del servidor
 			objresp.status = errorStatus(err);

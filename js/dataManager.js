@@ -179,8 +179,7 @@ async function getData(obj, qinfo, writeonlytoo) {
 	const salida = {
 		cachedResources: 0,
 		rasterReads: 0,
-		data: [],
-		notFound: [] // dic-26: iris que no corresponden a ningún recurso
+		data: []
 	};
 	
 	// recupero la configuración de la api y del modelo raster
@@ -220,6 +219,7 @@ async function getData(obj, qinfo, writeonlytoo) {
 	// dic-26: recupero ya aquí los recursos cacheados (antes se leían en la tercera pasada,
 	// tras los await, y podían haber salido de la caché entretanto)
 	const cacheados = Object.create(null);
+	const sinDatos = new Set(); // dic-26: iris sin datos (no se cachean)
 	for (const iri of obj.iris) {
 		const cached = melIndex.has(iri) ? cache.get(keypref + iri, getOptions) : undefined;
 		if (cached !== undefined) {
@@ -235,7 +235,7 @@ async function getData(obj, qinfo, writeonlytoo) {
 			
 			// preparo objeto de parámetros
 			const pars = {};
-			// dic-26: la iri sólo es válida si encaja en la regex y pasa los checks
+			// dic-26: la iri sólo tiene datos si encaja en la regex y pasa los checks
 			let valida = !confmel.regex;
 			if (confmel.regex) {
 				const regexPars = confmel.regexPars.map( el => el.par );
@@ -366,11 +366,10 @@ async function getData(obj, qinfo, writeonlytoo) {
 					}					
 				}
 			}
-			// dic-26: si la iri no es válida, no hay recurso (ni se cachea ni se devuelve)
-			if (!valida) {
-				delete guardar[iri];
-				salida.notFound.push(iri);
-			}
+			// dic-26: si no hay datos para la iri, la representación sólo incluye la iri (como en CRAFTS)
+			// pero no se cachea, para que no se pueda llenar la caché con iris inventadas
+			if (!valida)
+				sinDatos.add(iri);
 		}
 	}
 	
@@ -435,8 +434,8 @@ async function getData(obj, qinfo, writeonlytoo) {
 					eval(pc);
 				}
 			}
-			// guardo en la caché si no hubo lecturas fallidas
-			if (!fallidos.has(iri)) {
+			// guardo en la caché si hay datos y no hubo lecturas fallidas
+			if (!fallidos.has(iri) && !sinDatos.has(iri)) {
 				cache.set(key, target, setOptions);
 				// actualizo el índice
 				melIndex.add(iri);
@@ -444,9 +443,6 @@ async function getData(obj, qinfo, writeonlytoo) {
 		}
 		else // ya lo recuperé de la caché en la primera pasada
 			target = cacheados[iri];		
-		// iri no válida (está en salida.notFound)
-		if (target == null)
-			continue;
 		
 		// incluyo el json en la salida
 		salida.data.push(target.json);
