@@ -1,4 +1,4 @@
-const fs = require('fs'); // para servir ficheros de dumps
+const fs = require('fs'); // para servir la página de índice
 const crypto = require('crypto'); // para la caché de credenciales
 const { LRUCache } = require('lru-cache');
 const { v4: uuidv4 } = require('uuid');
@@ -8,7 +8,7 @@ const config = require('../data/config'); // para las URLs y locations
 const logger = require('./logger'); // para el logging
 const modelValidator = require('./modelValidator'); // para validar las configuraciones de las APIs
 const dataManager = require('./dataManager'); // para los datos
-//const sparqlClient = require('./sparqlClient'); // para eliminar los limiters (en caso de mod de API)
+const rasterManager = require('./rasterManager'); // para cerrar los rásteres abiertos al limpiar la caché
 const util = require('./util'); // para ficheros
 
 const dirApiPath = './' + config.apisPath + '/';
@@ -27,13 +27,11 @@ const apis = Object.create(null);
  *   - name: user 
  *     description: Operations with users
  *   - name: api 
- *     description: Operations with CRAFT APIs
+ *     description: Operations with SCRAPI APIs
  *   - name: resource
- *     description: Resource operations with a CRAFTS API
+ *     description: Resource operations with a SCRAPI API
  *   - name: query
- *     description: Query operations with a CRAFTS API
- *   - name: dump
- *     description: Dump operations with a CRAFTS API 
+ *     description: Query operations with a SCRAPI API
  * 
  * components:
  *   schemas:
@@ -111,6 +109,9 @@ const apis = Object.create(null);
  *       properties:
  *         apiId:
  *           type: string
+ *         dataset:
+ *           type: string
+ *           description: Dataset of the server the API is built on (worldclim, dasolidar). By default, the apiId
  *         versionCode:
  *           type: integer
  *         options:
@@ -602,7 +603,7 @@ function validarTokenApi(token, apiId, escritura) {
   * @swagger 
   * /users: 
   *   get: 
-  *     summary: Get the list of CRAFTS users (requires root access)
+  *     summary: Get the list of SCRAPI users (requires root access)
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -645,7 +646,7 @@ async function getUsers(req, res, next) {
   * @swagger 
   * /users: 
   *   post: 
-  *     summary: Create a CRAFTS user
+  *     summary: Create a SCRAPI user
   *     tags: 
   *       - user
   *     operationId: postUser
@@ -868,7 +869,7 @@ async function activateUser(req, res, next) {
   * @swagger 
   * /users/{login}: 
   *   get: 
-  *     summary: Get a CRAFTS user
+  *     summary: Get a SCRAPI user
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -930,7 +931,7 @@ async function getUser(req, res, next) {
   * @swagger 
   * /users/{login}: 
   *   put: 
-  *     summary: Update a CRAFTS user
+  *     summary: Update a SCRAPI user
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1122,8 +1123,8 @@ async function deleteUser(req, res, next) {
 			// elimino fichero con la configuración
 			const path = dirApiPath + apiId + ".json";
 			await util.deleteFile(path);						
-			// pido al dumpManager que borre todo lo de dicha API
-			await dumpManager.deleteApi(apiId);
+			// dic-26: limpio su caché (antes se llamaba al dumpManager de CRAFTS, que ya no existe)
+			dataManager.cleanAPICache(apiId);
 			// mensaje para el log...
 			logger.info('API "' + apiId + '" has been deleted');
 		} 
@@ -1160,7 +1161,7 @@ async function deleteUser(req, res, next) {
   * @swagger 
   * /apis: 
   *   get: 
-  *     summary: Get the list of the configured APIs through CRAFTS
+  *     summary: Get the list of the configured APIs
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1176,10 +1177,10 @@ async function deleteUser(req, res, next) {
   *               items:
   *                 $ref: '#/components/schemas/ApiSummary'
   *               example:
-  *                 - apiId: educawood
-  *                   url: https://forestexplorer.gsic.uva.es/crafts/apis/educawood
-  *                 - apiId: simanfor
-  *                   url: https://forestexplorer.gsic.uva.es/crafts/apis/simanfor
+  *                 - apiId: worldclim
+  *                   url: https://scrapi.gsic.uva.es/v2/apis/worldclim
+  *                 - apiId: dasolidar
+  *                   url: https://scrapi.gsic.uva.es/v2/apis/dasolidar
   *         links:
   *           GetApiByID:
   *             operationId: getApi
@@ -1383,7 +1384,7 @@ async function putApi(req, res, next) {
 	// dic-26: sin api de test (ya no hay endpoints que probar)
 	const api = createAPI(apiconf);
 	try {
-		modelValidator.validateApi(api, dataManager.datasetConfig(apiId));
+		modelValidator.validateApi(api, dataManager.datasetConfig(dataManager.datasetOf(api)));
 	} catch(err) {
 		objresp.status = 400;
 		objresp.message = 'Invalid API configuration: ' + err.message;
@@ -1428,7 +1429,7 @@ async function putApi(req, res, next) {
 		users[owner].apis[apiId].modified = new Date().toISOString();
 	}
 	
-	// hay que guardar fichero de usuarios y pedir inicialización al dumpManager
+	// hay que guardar el fichero de usuarios
 	try {
 		// guardo el fichero de usuarios
 		await util.saveFile(usersFilePath, users);
@@ -1466,7 +1467,7 @@ async function putApi(req, res, next) {
   * @swagger 
   * /apis/{apiId}/tokens: 
   *   post: 
-  *     summary: Regenerate the access tokens of a CRAFTS API
+  *     summary: Regenerate the access tokens of a SCRAPI API
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1546,7 +1547,7 @@ async function regenerateTokens(req, res, next) {
   * @swagger 
   * /apis/{apiId}/cleanCache: 
   *   post: 
-  *     summary: Clean the cache of a configured API
+  *     summary: Clean the cache of a configured API (and close the open raster files, e.g. after replacing them on disk)
   *     security:
   *       - BasicAuth: []
   *     tags: 
@@ -1606,8 +1607,10 @@ async function cleanCacheApi(req, res, next) {
 	}
 	else {
 		// existe, solicito al dataManager
+		// dic-26: cierro también los rásteres abiertos, por si se han sustituido ficheros en disco
 		try {
 			dataManager.cleanAPICache(apiId);
+			rasterManager.clearDatasetPool();
 		} catch(err) {
 			objresp.status = 500;
 			objresp.message = 'Clean cache error: ' + err.message;
@@ -1697,7 +1700,6 @@ async function deleteApi(req, res, next) {
 			delete apis[apiId];
 					
 			// borro los limiters de la API
-			//sparqlClient.removeLimiters(apiId);
 	
 			// elimino fichero con la configuración
 			const path = dirApiPath + apiId + ".json";

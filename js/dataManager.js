@@ -1,6 +1,4 @@
 const config = require('../data/config');
-//const dlc = require('../data/dasolidarConfig.json');
-//const dasolidarProcessor = require('./dasolidarProcessor');
 const rasterManager = require('./rasterManager');
 const util = require('./util'); // para el hash de las consultas
 const logger = require('./logger'); // para el logging
@@ -8,7 +6,8 @@ const proj4 = require('proj4'); // lo usan las expresiones de las configuracione
 const mustache = require('mustache');
 const { LRUCache } = require('lru-cache');
 
-// cargo configuraciones y procesadores
+// cargo configuraciones y procesadores de los conjuntos de datos
+// dic-26: una API indica su conjunto de datos en "dataset" (si no, se toma su apiId)
 const apiconfs = {
 	worldclim : require('../data/worldClimConfig.json'),
 	dasolidar : require('../data/dasolidarConfig.json')
@@ -19,9 +18,11 @@ const processors = {
 }
 
 // CACHÉ
-// inicializo la caché => global para todo CRAFTS
+// inicializo la caché => global para todo SCRAPI
 const cache = new LRUCache({
 	maxSize: config.defaultOptions.cache.maxSize,
+	// dic-26: una entrada enorme no puede vaciar la caché (por defecto, un 5% del total)
+	maxEntrySize: config.defaultOptions.cache.maxEntrySize ?? Math.floor(config.defaultOptions.cache.maxSize / 20),
 	sizeCalculation: obj =>	Buffer.byteLength(JSON.stringify(obj), "utf8"),
 	ttl: config.defaultOptions.cache.ttl,
 	ttlAutopurge: config.defaultOptions.cache.ttlAutopurge,
@@ -36,24 +37,28 @@ const cache = new LRUCache({
 			cacheQtempsIndex[parts[0]]?.delete(parts[2]);
 		else // recurso
 			cacheModelIndex[parts[0]]?.[parts[1]]?.delete(parts[2]);
-
-		/* log de recursos
-		if (parts[1] !== "__Q__") {
-		logger.debug({
-			apiId: parts[0],
-			type: parts[1] === "__Q__" ? "query-template" : "resource",
-			key,
-			reason,
-			info: "Cache entry removed and index updated"
-		});
-		}*/
 	}
 });
 
 // ÍNDICE CACHÉ
-// inicializo cacheModelIndex y cacheQtempsIndex => global para todo CRAFTS
+// inicializo cacheModelIndex y cacheQtempsIndex => global para todo SCRAPI
 const cacheModelIndex = Object.create(null);
 const cacheQtempsIndex = Object.create(null);
+
+
+// EXPRESIONES REGULARES DE LOS MODELOS
+// dic-26: se compilan una sola vez (antes, una vez por iri)
+const regexCache = new Map();
+function compiledRegex(source) {
+	let re = regexCache.get(source);
+	if (re == null) {
+		re = new RegExp(source);
+		regexCache.set(source, re);
+	}
+	return re;
+}
+// caracteres admitidos en los parámetros de texto extraídos de una iri
+const SAFE_PARAM = /^[A-Za-z0-9._-]*$/;
 
 
 // LIMPIEZA DE LA CACHÉ POR API
@@ -136,8 +141,9 @@ async function answerQuery(api, qtemp, aux, qinfo) {
 	// si no está en la caché, hay que hacer la consulta
 	if (!salida.data) {	
 		// compruebo que la consulta está definida en la configuración
-		if (apiconfs[apiId].queryTemplates.includes(qtemp.id)) {
-			const result = await processors[apiId].answerQuery(endpoint, qtemp, aux, qinfo);
+		const dataset = datasetOf(api);
+		if (apiconfs[dataset]?.queryTemplates.includes(qtemp.id)) {
+			const result = await processors[dataset].answerQuery(endpoint, qtemp, aux, qinfo);
 			salida.data = result.data;
 			salida.rasterReads = result.rasterReads ?? 0;
 		}
@@ -152,9 +158,11 @@ async function answerQuery(api, qtemp, aux, qinfo) {
 			const setOptions = api.config.options?.cache?.queryTTL == null ? 
 				{} : { ttl: api.config.options.cache.queryTTL };
 			cache.set(key, salida.data, setOptions);
-			// actualizo el índice
-			cacheQtempsIndex[apiId] ??= new Set();
-			cacheQtempsIndex[apiId].add(hash);
+			// actualizo el índice (dic-26: si la entrada cabía en la caché)
+			if (cache.has(key)) {
+				cacheQtempsIndex[apiId] ??= new Set();
+				cacheQtempsIndex[apiId].add(hash);
+			}
 		}
 	}
 	
@@ -182,10 +190,13 @@ async function getData(obj, qinfo, writeonlytoo) {
 		data: []
 	};
 	
-	// recupero la configuración de la api y del modelo raster
+	// recupero la configuración del conjunto de datos y del modelo raster
 	const apiId = obj.api.config.apiId;
-	const apiconf = apiconfs[apiId].config;
-	const confmel = apiconfs[apiId].model[mel.id];
+	const dataset = datasetOf(obj.api);
+	if (apiconfs[dataset] == null)
+		throw new Error(`There is no dataset "${dataset}" for the API "${apiId}"`);
+	const apiconf = apiconfs[dataset].config;
+	const confmel = apiconfs[dataset].model[mel.id];
 	
 	// inicializaciones caché
 	const getOptions = obj.api.config.options?.cache?.resourceSliding == null ? 
@@ -238,16 +249,15 @@ async function getData(obj, qinfo, writeonlytoo) {
 			// dic-26: la iri sólo tiene datos si encaja en la regex y pasa los checks
 			let valida = !confmel.regex;
 			if (confmel.regex) {
-				const regexPars = confmel.regexPars.map( el => el.par );
+				// la activo con la iri del recurso (dic-26: expresión regular compilada una sola vez)
+				const match = iri.match(compiledRegex(confmel.regex));
 				
-				// preparo expresión regular
-				const re = new RegExp(confmel.regex);
-				
-				// la activo con la iri del recurso
-				const match = iri.match(re);
-				//console.log("match: ", match);
-				
-				if (match) {
+				// dic-26: los parámetros de texto se sustituyen en expresiones que se evalúan (checks, exprPars...)
+				// por prudencia, sólo admito caracteres seguros aunque la regex de la configuración sea más permisiva
+				if (match && confmel.regexPars.some((def, i) => def.type !== 'number' &&
+						match[i + 1] != null && !SAFE_PARAM.test(match[i + 1])))
+					valida = false;
+				else if (match) {
 					// match[0] es el match completo; los grupos empiezan en 1
 					const groups = match.slice(1);
 					confmel.regexPars.forEach( (def, i) => {
@@ -437,8 +447,9 @@ async function getData(obj, qinfo, writeonlytoo) {
 			// guardo en la caché si hay datos y no hubo lecturas fallidas
 			if (!fallidos.has(iri) && !sinDatos.has(iri)) {
 				cache.set(key, target, setOptions);
-				// actualizo el índice
-				melIndex.add(iri);
+				// actualizo el índice (dic-26: si la entrada cabía en la caché)
+				if (cache.has(key))
+					melIndex.add(iri);
 			}
 		}
 		else // ya lo recuperé de la caché en la primera pasada
@@ -453,15 +464,20 @@ async function getData(obj, qinfo, writeonlytoo) {
 }
 
 
-// CONFIGURACIÓN DEL CONJUNTO DE DATOS DE UNA API (null si no hay)
-// dic-26: la usa el validador de configuraciones de APIs
-function datasetConfig(apiId) {
-	return Object.hasOwn(apiconfs, apiId) ? apiconfs[apiId] : null;
+// CONJUNTOS DE DATOS
+// dic-26: nombre del conjunto de datos de una API ("dataset" o, si no está, su apiId)
+function datasetOf(api) {
+	return api.config.dataset ?? api.config.apiId;
+}
+// configuración de un conjunto de datos (null si no hay); la usa el validador de configuraciones de APIs
+function datasetConfig(dataset) {
+	return Object.hasOwn(apiconfs, dataset) ? apiconfs[dataset] : null;
 }
 
 module.exports = {
 	answerQuery,
 	getData,
 	cleanAPICache,
+	datasetOf,
 	datasetConfig
 }

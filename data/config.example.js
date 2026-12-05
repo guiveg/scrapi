@@ -48,6 +48,7 @@ const config = {
        singletonArrays: "collapse",
        cache: {
          maxSize: 1024 * 1024 * 1024, // 1GB
+         // maxEntrySize: 50 * 1024 * 1024, // tamaño máximo de una entrada (por defecto, un 5% de maxSize)
          ttl: 1000 * 60 * 60 * 24 * 3, // 3 días,
 		 ttlAutopurge: true, // se borra pasado el ttl
 		 updateAgeOnGet: true // se renueva el ttl con la lectura

@@ -156,49 +156,6 @@ function getCellBlockBinding(cellblock, objb) {
 	}
 }
 
-/* TODO: previo
-function gridVarRasterPars(pars) {
-	// inicialización regex rasters y variables
-	const rre = new RegExp(dlc.model.Raster.regex);
-	const vre = new RegExp(dlc.model.Variable.regex);
-
-	// primero extraigo como arrays los rasters y variables de los parámetros
-	let pariris = pars.raster == null ? [] : [].concat(pars.raster);
-	let paviris = pars.var == null ? [] : [].concat(pars.var);
-	// además, estas IRIs deben pasar los regex correspondientes
-	// así nos aseguramos de que los parámetros pasados son buenos
-	pariris = pariris.filter( riri => riri.match(rre) );
-	paviris = paviris.filter( viri => viri.match(vre) );
-	
-	// NOTA: es muy diferente que pariris esté vacío porque el usuario no pasó rasters 
-	// a que pasara rasters mal formateados 
-	// lo mismo con variris
-	
-	// extraigo las variables viables (sin analizar los rasters)
-	let varvals = Array.from(dlc.config.vars); // shallow copy
-	if (pars.var) // limitado a las variables presentes
-		varvals = varvals.filter( v => paviris.includes( mustache.render(rdlc.varTemplate, { variable: v }) ));
-		
-	// extraigo los grids viables (sin analizar los rasters)
-	let gridvals = Array.from(dlc.config.grids); // shallow copy
-	if (pars.grid)  // limitado al grid incluido
-		gridvals = gridvals.filter( g => pars.grid === mustache.render(rdlc.gridTemplate, { grid: g }));
-	
-	// analizo ahora los rasters para limitar las variables y grids válidos
-	if (pars.raster) {
-		// no hay variables válidas si no están incluidas en los rasters pedidos
-		varvals = varvals.filter( v => pariris.find( riri => riri.includes(`_${v}_`) 
-			&& gridvals.find( g => riri.includes(`_${g}_`) )
-		));		
-		// no hay grids válidos si no están incluidas en los rasters pedidos	
-		gridvals = gridvals.filter( g => pariris.find( riri => riri.includes(`_${g}_`) 
-			&& varvals.find( v => riri.includes(`_${v}_`) )
-		));
-	}
-
-	return [pariris, paviris, varvals, gridvals];
-}*/
-
 /**
  * Devuelve los rásteres compatibles agrupados por grid.
  *

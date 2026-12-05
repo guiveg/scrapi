@@ -24,13 +24,14 @@ const query = (processor, id, pars) => processor.answerQuery(null, { id, variabl
 const bindings = out => out.data.results.bindings;
 
 // RÁSTERES SINTÉTICOS
-// tavg de la malla 10m de WorldClim: valor = mes * 1000 + (fila % 10) * 10 + columna % 10, escala 0.1
+// tavg de la malla 10m de WorldClim: valor = mes * 1000 + (fila / 60) * 100 + (fila % 10) * 10 + columna % 10, escala 0.1
 const NODATA = -32768;
 const NODATA_CELL = { row: 300, column: 1050 };
 function storedValue(month, row, column) {
 	if (row === NODATA_CELL.row && column === NODATA_CELL.column)
 		return NODATA;
-	return month * 1000 + (row % 10) * 10 + column % 10;
+	// con una tendencia por latitud (filas), para que la media ponderada difiera de la simple
+	return month * 1000 + Math.floor(row / 60) * 100 + (row % 10) * 10 + column % 10;
 }
 function createWorldClimRasters() {
 	const gconf = wcc.config.gridConfigs['10m'];
@@ -143,6 +144,28 @@ test('WorldClim avgpixelvaluesinbox: paginación por meses', async () => {
 	assert.deepStrictEqual(all.map(b => b.month.value), wcc.config.months.map(m => `--${m}`));
 	const page = bindings(await query(worldclim, 'avgpixelvaluesinbox', { ...box, ...rasterPars, limit: 5, offset: 3 }));
 	assert.deepStrictEqual(page, all.slice(3, 8));
+});
+
+test('WorldClim avgpixelvaluesinbox: media ponderada por área (weighted)', async () => {
+	const tall = { west: -5, east: -4, south: 0, north: 60 }; // 360 filas x 6 columnas en la malla 10m
+	const gconf = wcc.config.gridConfigs['10m'];
+	const zone = require('../js/gridGeometry').boxZone(gconf, 'cell', tall, 'EPSG:4326');
+	const pars = { ...tall, ...rasterPars, limit: 1 };
+	const simple = bindings(await query(worldclim, 'avgpixelvaluesinbox', pars))[0];
+	const weighted = bindings(await query(worldclim, 'avgpixelvaluesinbox', { ...pars, weighted: true }))[0];
+	// medias esperadas (enero)
+	let sum = 0, n = 0, wsum = 0, wn = 0;
+	for (const cell of require('../js/gridGeometry').zoneCells(zone)) {
+		const v = storedValue(1, cell.row, cell.column);
+		if (v === NODATA)
+			continue;
+		const w = Math.cos((gconf.origin.y - (cell.row + 0.5) * gconf.cell.sizeY) * Math.PI / 180);
+		sum += v; n++;
+		wsum += w * v; wn += w;
+	}
+	assert.ok(Math.abs(Number(simple.avgval.value) - 0.1 * sum / n) < 0.051);
+	assert.ok(Math.abs(Number(weighted.avgval.value) - 0.1 * wsum / wn) < 0.051);
+	assert.notStrictEqual(simple.avgval.value, weighted.avgval.value);
 });
 
 test('WorldClim: una ventana demasiado grande es un error del cliente (C4)', async () => {

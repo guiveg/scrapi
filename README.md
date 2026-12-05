@@ -33,7 +33,8 @@ Configuration
 ----------
 * Copy `./data/config.example.js` to `./data/config.js` and set the parameters of your deployment. All parameters are self-descriptive. Secrets (SMTP, analytics) and the root password live only in this file, which is not versioned.
 * Copy `./data/users.example.json` to `./data/users.json` (or let SCRAPI create it with the root user on the first run) and replace the example passwords and tokens. Passwords are stored as scrypt hashes; plain-text passwords found at startup are migrated automatically.
-* The API configurations are in `./apis/*.json`. Each API is bound to the dataset of the same id (`worldclim`, `dasolidar`), and only root can create or update them.
+* The API configurations are in `./apis/*.json`. Each API is built on one of the datasets of the server (`worldclim`, `dasolidar`), indicated in its `dataset` field (by default, its `apiId`), so several APIs can share a dataset, e.g. to publish a subset of its queries. Only root can create, update or delete APIs (`PUT` and `DELETE /apis/{apiId}`), and changes apply without restarting.
+* SCRAPI keeps the most used raster files open. After replacing raster files on disk, call `POST /apis/{apiId}/cleanCache` (or restart) so that they are reopened.
 * Check that the rasters match the configured grids:
 
   `npm run check-rasters`
