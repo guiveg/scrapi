@@ -12,6 +12,21 @@ const config = {
 	authority: "localhost:8008",
 	prepath: "",
 	
+	// proxy inverso (dic-26)
+	// IP (o lista de IPs/rangos) del proxy en el que se confía para X-Forwarded-For; false si no hay proxy
+	// p.ej. "192.0.2.10" o ["192.0.2.10", "192.0.2.11"]
+	trustProxy: false,
+	
+	// límite de peticiones por cliente (dic-26); null para desactivarlo
+	rateLimit: {
+		windowMs: 60 * 1000, // 1 minuto
+		limit: 600
+	},
+	
+	// validación de las respuestas contra el esquema OpenAPI (dic-26)
+	// por defecto sólo fuera de producción (NODE_ENV !== "production")
+	// validateResponses: true,
+	
 	// users
 	usersFile: "users.json",
 	

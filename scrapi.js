@@ -1,6 +1,6 @@
-#!/bin/env node
+#!/usr/bin/env node
 
-// CRAFTS App: Configurable RESTful APIs For Triple Stores
+// SCRAPI: Semantic Configurable Raster API
 
 // librerías externas
 const express = require('express');
@@ -10,6 +10,8 @@ const swaggerUi = require('swagger-ui-express');
 const openApiValidator = require('express-openapi-validator');
 const { v4: uuidv4 } = require('uuid');
 const cors = require('cors');
+const compression = require('compression');
+const { rateLimit } = require('express-rate-limit');
 
 // librerías propias
 const config = require('./data/config');
@@ -22,7 +24,9 @@ const util = require('./js/util'); // para el hash
 // inicializo app
 const app = new express();
 app.use(cors()); // habilito cors en todas las rutas
-app.set('trust proxy', true); // para registrar correctamente la IP del cliente
+// dic-26: sólo me fío de X-Forwarded-For si viene del proxy inverso configurado (IP, lista o false)
+app.set('trust proxy', config.trustProxy ?? false);
+app.use(compression()); // dic-26: las respuestas JSON con muchos bindings comprimen muy bien
 
 
 // inicializo rutas
@@ -100,11 +104,12 @@ function initServer() {
 		// usuario 
 		if (req.login != null)
 			logmess.user = req.login;
+		// dic-26: hash corto del token, no el token
 		if (req.token != null)
-			logmess.token = req.token;				
-		// IP del cliente
-		if ( (req.headers['x-forwarded-for'] || req.connection.remoteAddress) != null )
-			logmess.clientIP = (req.headers['x-forwarded-for'] || req.connection.remoteAddress).split(':').pop();
+			logmess.token = util.shortHash(req.token);
+		// IP del cliente (req.ip tiene en cuenta "trust proxy")
+		if (req.ip != null)
+			logmess.clientIP = req.ip.replace(/^::ffff:/, '');
 		// mensaje de error
 		if (res.errorMessage != null)
 			logmess.error = res.errorMessage;
@@ -134,13 +139,14 @@ function initServer() {
 		// 07-10-2026 analíticas revisadas para GA4
 		if (config.gaMeasurementId != null) {
 			// preparo id de usuario anónimo
+			// dic-26: HMAC con clave aleatoria que se renueva cada día (no se puede revertir a la IP)
 			let ida;
 			if (req.login != null)
-				ida = util.getHash( req.login );
+				ida = util.anonId( req.login );
 			else if (req.token != null)
-				ida = util.getHash( req.token + logmess.clientIP );
+				ida = util.anonId( req.token + logmess.clientIP );
 			else
-				ida = util.getHash( logmess.clientIP );
+				ida = util.anonId( logmess.clientIP );
 				
 			// preparo datos evento
 			const evdata = {};
@@ -201,30 +207,22 @@ function initServer() {
 	app.get('/', apiManager.getIndex);
 	
 	// 03-02-2021 sirvo los logs al root
-	app.use('/logs', function (req, res, next) {		
+	app.use('/logs', async function (req, res, next) {		
 		// cojo login y password
-		const b64auth = (req.headers.authorization || '').split(' ')[1] || '';
-		const [login, password] = Buffer.from(b64auth, 'base64').toString().split(':');
+		const [login, password] = basicCredentials(req);
 		// valido el usuario (aunque sólo permito acceso al root)
-		const user = apiManager.retrieveUser(login);
-		if (user != null) {
-			// con cuenta activada y con coincidencia de password
-			if (user.activationKey == null && user.password === password) {
-				// usuario válido, guardo el login en req
-				req.login = login;
-				// pero sólo permito acceso al root
-				const root = apiManager.retrieveUser('root');
-				if (login === 'root' && password === root.password) {
-					// acceso válido
-					req.login = login;
-					next();
-					return;
-				}
-				// acceso prohibido
-				let err = new Error('Forbidden');
-				err.status = 403;
-				throw err;
+		if (await apiManager.checkCredentials(login, password)) {
+			// usuario válido, guardo el login en req
+			req.login = login;
+			// pero sólo permito acceso al root
+			if (login === 'root') {
+				next();
+				return;
 			}
+			// acceso prohibido
+			const err = new Error('Forbidden');
+			err.status = 403;
+			throw err;
 		} 
 		// sin autorización
 		const err = new Error('Unauthorized');
@@ -232,6 +230,21 @@ function initServer() {
 		throw err;
 	});
 	app.use('/logs', express.static('logs'));
+	
+	// dic-26: límite de peticiones por cliente (configurable en config.rateLimit; null lo desactiva)
+	if (config.rateLimit !== null) {
+		app.use(rateLimit({
+			windowMs: config.rateLimit?.windowMs ?? 60 * 1000,
+			limit: config.rateLimit?.limit ?? 600,
+			standardHeaders: 'draft-8',
+			legacyHeaders: false,
+			handler: (req, res) => {
+				const objresp = { status: 429, message: 'Too Many Requests. Please slow down' };
+				res.errorMessage = objresp.message;
+				res.status(429).json(objresp);
+			}
+		}));
+	}
 	
 	// 4-1-2021 openApiValidator para validar las peticiones
 	swaggerSpec.servers = [ { 'url': '' } ]; // redefino para que funcione el validador
@@ -242,29 +255,25 @@ function initServer() {
 				// necesario para incluir parámetros en GET /apis/{apiId}/query
 				allowUnknownQueryParameters: true
 			},
-			validateResponses: true, // <-- to validate responses
+			// dic-26: por defecto sólo fuera de producción (coste de CPU y riesgo de 500 por un desajuste del esquema)
+			validateResponses: config.validateResponses ?? (process.env.NODE_ENV !== 'production'),
 			
 			// validación de seguridad con openApiValidator:
 			// compruebo credenciales aquí e incluyo cabecera 'WWW-Authenticate' en tratamiento de errores		
 			validateSecurity: {
 				handlers: {
 					// 30-01-2021 nueva validación => sólo credenciales válidas, no si tiene permiso
-					BasicAuth: (req, scopes, schema) => {													
+					BasicAuth: async (req, scopes, schema) => {													
 						// cojo login y password
-						const b64auth = (req.headers.authorization || '').split(' ')[1] || '';
-						const [login, password] = Buffer.from(b64auth, 'base64').toString().split(':');
-						// valido el usuario
-						const user = apiManager.retrieveUser(login);
-						if (user != null) {
-							// con cuenta activada y con coincidencia de password
-							if (user.activationKey == null && user.password === password) {
-								// usuario válido, guardo el login en req
-								req.login = login;
-								return Promise.resolve(true);
-							}
+						const [login, password] = basicCredentials(req);
+						// valido el usuario (cuenta activada y contraseña correcta)
+						if (await apiManager.checkCredentials(login, password)) {
+							// usuario válido, guardo el login en req
+							req.login = login;
+							return true;
 						}						
 						// si llega aquí, no hay coincidencia
-						return Promise.resolve(false);
+						return false;
 					},
 					BearerAuth: async (req, scopes, schema) => {
 						// cojo el token y lo guardo en req (se encargará el apiManager de validar el token)
@@ -318,6 +327,15 @@ function initServer() {
 		// devuelvo la respuesta (no hago logging aquí, se hará al tratar la respuesta)
 		res.status(objresp.status).json(objresp);		
 	});
+}
+
+// login y password de la cabecera Authorization (Basic)
+// dic-26: la contraseña puede contener ':' (antes se cortaba en el primero)
+function basicCredentials(req) {
+	const b64auth = (req.headers.authorization || '').split(' ')[1] || '';
+	const cadena = Buffer.from(b64auth, 'base64').toString();
+	const ind = cadena.indexOf(':');
+	return ind < 0 ? [cadena, undefined] : [cadena.substring(0, ind), cadena.substring(ind + 1)];
 }
 
 function sendAnalytics(clientId, params) {
