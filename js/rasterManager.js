@@ -12,6 +12,10 @@ const limitWindowRequest = pLimit(4);
 // Número máximo de llamadas readAsync() activas en GDAL, sumando píxeles, teselas y ventanas
 const limitGdalRead = pLimit(14);
 
+// dic-26: tamaño máximo de una ventana (en píxeles) como última protección de la memoria
+// (los procesadores aplican antes sus propios límites)
+const MAX_WINDOW_PIXELS = 16 * 1024 * 1024;
+
 
 // BIG-LITTLE ENDIAN
 
@@ -74,6 +78,8 @@ async function readWindowInternal(path, request) {
 		const yOffset = request.rowini;
 		const width = request.colfin - request.colini + 1;
 		const height = request.rowfin - request.rowini + 1;
+		if (width * height > MAX_WINDOW_PIXELS)
+			throw new RangeError(`Ventana demasiado grande: ${width}x${height} píxeles (máx. ${MAX_WINDOW_PIXELS})`);
 			
 		// inicializo salida
 		const out = {

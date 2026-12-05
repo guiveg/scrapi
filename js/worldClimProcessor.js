@@ -2,8 +2,7 @@ const wcc = require('../data/worldClimConfig.json');
 const rasterManager = require('./rasterManager');
 const mustache = require('mustache');
 const logger = require('./logger');
-const wkt = require('wkt');
-const turf = require('@turf/turf');
+const geometry = require('./gridGeometry'); // celdas y bloques de cajas y polígonos
 
 const ELEMENT_BINDING_CONFIGS = Object.freeze({
   // Celdas
@@ -126,80 +125,16 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 	return { data: out, rasterReads };
 }
 
-function getRowCol(lng, lat, grid, cellblock) {
-	// referencia a la configuración del grid
-	const gconf = wcc.config.gridConfigs[grid];
-	const endX = gconf.origin.x + gconf.columns * gconf.cell.sizeX;
-	const endY = gconf.origin.y - gconf.rows * gconf.cell.sizeY;
-	// compruebo si estoy en el rango
-	if (lng >= gconf.origin.x && lng < endX
-			&& lat <= gconf.origin.y && lat > endY) {
-		// ajusto tamaño contenedor según si es celda o bloque
-		const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-		const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-		//console.log("[sizeX, sizeY]: [ " + sizeX + ", " + sizeY + " ]");
-		//console.log("[row, col]: [ " + Math.floor( (gconf.origin.y - northing) / sizeY ) + ", " + Math.floor( (easting - gconf.origin.x) / sizeX ) + " ]");		
-		const numCellBlockCol = cellblock === "cell"? gconf.columns : Math.ceil( gconf.columns / gconf.block.columns );
-		const numCellBlockRow = cellblock === "cell"? gconf.rows : Math.ceil( gconf.rows / gconf.block.rows );
-		const col = Math.max(0, Math.min( numCellBlockCol - 1, Math.floor( (lng - gconf.origin.x) / sizeX ) ) );
-		const row = Math.max(0, Math.min( numCellBlockRow - 1, Math.floor( (gconf.origin.y - lat) / sizeY ) ) );
-		return [row, col];
-	}
-	else
-		return [null, null];
-}
-
-// sólo voy a usarlo con celdas
-function getCentroid(row, col, grid, cellblock) {
-	const gconf = wcc.config.gridConfigs[grid];
-	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-	const centX = gconf.origin.x + (col + 0.5) * sizeX;
-	const centY = gconf.origin.y - (row + 0.5) * sizeY;
-	return [centX, centY];
-}
-
-// sólo voy a usarlo con bloques para el caso polígono
-function getCellBlockBbox(row, col, grid, cellblock) {
-	const gconf = wcc.config.gridConfigs[grid];
-	const sizeX = cellblock === "cell"? gconf.cell.sizeX : gconf.block.columns * gconf.cell.sizeX;
-	const sizeY = cellblock === "cell"? gconf.cell.sizeY : gconf.block.rows * gconf.cell.sizeY;
-	let iniX = gconf.origin.x + col * sizeX;
-	let iniY = gconf.origin.y - row * sizeY;
-	let finX = gconf.origin.x + (col + 1) * sizeX;
-	let finY = gconf.origin.y - (row + 1) * sizeY;
-	
-	// el formato de salida es [minX, minY, maxX, maxY] order	
-	return [iniX, finY, finX, iniY];
-}
-
 // nov-26: NUEVO
+// dic-26: la geometría se resuelve con gridGeometry (común a los procesadores)
 async function getElementBindings(pars, gridraster, cellblock, geotype, limit, offset) {
-	// inicializo geo para el caso del polígono
-	let geo = null;
-	if (geotype === "polygon") {	
-		// extraigo el wkt de la geometría y la paso a GeoJSON
-		geo = wkt.parse(pars.polygon);
-		// detecto fallo del parseo
-		if (geo == null) {
-			const err = new Error("The polygon in the parameters is not a valid WKT geometry");
-			err.code = 400; // fallo del cliente
-			throw err;
-		}
-		// sólo se aceptan Polygon y MultiPolygon
-		if (geo.type !== "Polygon" && geo.type !== "MultiPolygon") {
-			const err = new Error("The geometry must be a Polygon or MultiPolygon");
-			err.code = 400;
-			throw err;
-		}
-	}
+	// parseo el polígono una sola vez (lanza un error 400 si no es válido)
+	const geo = geotype === "polygon"? geometry.parsePolygonWKT(pars.polygon) : null;
 	
 	// inicializo bindings, bindex (paginación)	y rasterReads
 	const bindings = [];
 	let bindex = 0;
 	let rasterReads = 0;
-	
-	//console.log("limit", limit, "offset", offset);
 	
 	// preparo las claves
 	const [keyr, keyc] = cellblock === "cell"? ["row", "column"]
@@ -210,96 +145,58 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 	
 	// itero por cada grid válido
 	for (const grid in gridrasters) {
-		// lote de rasters del grid
+		// lote de rasters del grid y configuración de la malla
 		const rasters = gridrasters[grid];
+		const gconf = wcc.config.gridConfigs[grid];
 		
-		// declaro vars
-		let rowini, colini, rowfin, colfin;
-		
-		// extraigo valores para cada caso
+		// zona de la consulta (ya recortada a la extensión de la malla)
+		let zone;
 		if (geotype === "point") {
-			[rowini, colini] = getRowCol(pars.lng, pars.lat, grid, cellblock);
-			rowfin = rowini;
-			colfin = colini;
+			const [row, col] = geometry.rowColOfPoint(gconf, cellblock, pars.lng, pars.lat, "EPSG:4326");
+			if (row == null || col == null)
+				continue;
+			zone = { runs: [ { row, colini: col, colfin: col } ], ncells: 1, 
+				rowini: row, rowfin: row, colini: col, colfin: col };
 		}
-		else if (geotype === "box") {
-			// obtengo la columna y fila de los dos extremos
-			[rowini, colini] = getRowCol(pars.west, pars.north, grid, cellblock);
-			[rowfin, colfin] = getRowCol(pars.east, pars.south, grid, cellblock);
-			// en modo celda me aseguro de que el centroide cae dentro
-			// en modo bloque no hago esta comprobación, me basta con que toque
-			if (cellblock === "cell" &&
-					rowini != null && colini != null && rowfin != null && colfin != null) {
-				// ajuste para que el centroide ini caiga dentro del box del usuario
-				const [ciniX, ciniY] = getCentroid(rowini, colini, grid, cellblock);
-				//console.log(ciniX, ciniY);
-				//console.log(pars.west, pars.north);	
-				if (pars.north < ciniY)
-					rowini++;
-				if (pars.west > ciniX)
-					colini++;
-				// ajuste para que el centroide fin caiga dentro del box del usuario
-				const [cfinX, cfinY] = getCentroid(rowfin, colfin, grid, cellblock);
-				if (pars.south > cfinY)
-					rowfin--;
-				if (pars.east < cfinX)
-					colfin--;
-			}		
-		}  // box: ya tengo ajustadas rowini, colini, rowfin, colfin
-		else if (geotype === "polygon") {
-			// extraigo el bbox del polígono
-			// BBox bbox extent in [minX, minY, maxX, maxY] order
-			// NOTA: turf siempre trabaja con GeoJSON
-			const bbox = turf.bbox(geo);
-			// obtengo la columna y fila de los dos extremos (en GeoJSON)
-			[rowini, colini] = getRowCol(bbox[0], bbox[3], grid, cellblock);
-			[rowfin, colfin] = getRowCol(bbox[2], bbox[1], grid, cellblock);
-		}
+		else if (geotype === "box")
+			zone = geometry.boxZone(gconf, cellblock, pars, "EPSG:4326");
+		else
+			zone = geometry.polygonZone(gconf, cellblock, geo, "EPSG:4326");
 		
-		// sólo itero sobre el bbox si cumple condiciones
-		if (rowini == null || colini == null || rowfin == null || colfin == null || 
-				colini > colfin || rowini > rowfin)
+		// si no hay celdas, nada que hacer
+		if (zone.ncells === 0)
 			continue;
 		
-		// para los casos vals y avgvals
-		const cells = [];
+		// modo grid: un binding por celda o bloque
+		if (gridraster === "grid") {
+			// paginación: me salto de golpe los elementos anteriores al offset
+			const skip = Math.min(zone.ncells, Math.max(0, offset - bindex));
+			bindex += skip;
+			for (const cell of geometry.zoneCells(zone, skip)) {
+				bindings.push(getGridBinding( { grid, cellblock, [keyr]: cell.row, [keyc]: cell.column } ));
+				// si he llegado al límite, devuelvo lo que tenga
+				if (bindings.length >= limit)
+					return [bindings, rasterReads];
+				bindex++;
+			}
+			continue;
+		}
 		
-		// itero sobre el bbox para guardar los bindings
-		// o para obtener las celdas del caso con valores
-		for (let r = rowini; r <= rowfin; r++) {
-			for (let c = colini; c <= colfin; c++) {
-				// comprobación polygon
-				if (geotype === "polygon") {
-					if (cellblock === "cell") {
-						// en modo celda compruebo que el centroide caiga dentro del polígono
-						const cent = getCentroid(r, c, grid, cellblock);
-						const turfIncludes = turf.booleanPointInPolygon(cent, geo);					
-						//console.log("r: " + r + " - c:" + c + " - dentro: "+pturfIncluded);
-						if (!turfIncludes)
-							continue; // no está dentro, siguiente elemento
-					}
-					else if (cellblock === "block") {
-						// en modo bloque la comprobación es que éste se interseque con el polígono
-						const bbbox = getCellBlockBbox(r, c, grid, cellblock); // con coordenadas WGS84
-						const bpoly = turf.bboxPolygon(bbbox);			
-						const turfIntersects = turf.booleanIntersects(bpoly, geo);
-						if (!turfIntersects)
-							continue; // no interseca, siguiente elemento
-					}
-				}
-				
-				// caso vals y avgvals
-				if (gridraster === "vals" || gridraster === "avgvals") {
-					cells.push( { row: r, column: c } );
-					continue;
-				}
-			
-				// voy con los bindings	 de los otros casos
-								
-				if (gridraster === "grid") { // modo grid
+		// modo raster: un binding por celda o bloque y raster
+		if (gridraster === "raster") {
+			if (rasters.length === 0)
+				continue;
+			// paginación: me salto de golpe las celdas completas anteriores al offset
+			const skip = Math.min(zone.ncells, Math.floor(Math.max(0, offset - bindex) / rasters.length));
+			bindex += skip * rasters.length;
+			for (const cell of geometry.zoneCells(zone, skip)) {
+				for (const rasterel of rasters) {
 					// sólo guardo el binding pasado el offset
 					if (bindex >= offset) {
-						bindings.push(getGridBinding( { grid, cellblock, [keyr]: r, [keyc]: c } ));
+						bindings.push( getRasterBinding( rasterel.rconf,
+							{ grid, cellblock, [keyr]: cell.row, [keyc]: cell.column, riri: rasterel.riri, year: rasterel.year,
+							variable: rasterel.variable, pixeltile: cellblock === "cell" ? "pixel" : "tile" }
+						) );
 						// si he llegado al límite, devuelvo lo que tenga
 						if (bindings.length >= limit)
 							return [bindings, rasterReads];
@@ -307,131 +204,108 @@ async function getElementBindings(pars, gridraster, cellblock, geotype, limit, o
 					// incremento índice
 					bindex++;
 				}
-				else if (gridraster === "raster") { // modo raster
-					for (const rasterel of rasters) {
-						// sólo guardo el binding pasado el offset
-						if (bindex >= offset) {
-							bindings.push( getRasterBinding( rasterel.rconf,
-								{ grid, cellblock, [keyr]: r, [keyc]: c, riri: rasterel.riri, year: rasterel.year,
-								variable: rasterel.variable, pixeltile: cellblock === "cell"? "pixel" : "tile" }
-							) );
-							// si he llegado al límite, devuelvo lo que tenga
-							if (bindings.length >= limit)
-								return [bindings, rasterReads];
-						}
+			}
+			continue;
+		}
+			
+		//// CONSULTAS DE VALORES DEL RASTER (vals y avgvals)
+		// la ventana a leer es la envolvente de la zona: limito su tamaño para no agotar la memoria
+		const windowCells = (zone.rowfin - zone.rowini + 1) * (zone.colfin - zone.colini + 1);
+		if (windowCells > wcc.config.maxWindowCells)
+			throw geometry.clientError(`The area of the query is too large for grid ${grid}: ` +
+				`${windowCells} cells (max. ${wcc.config.maxWindowCells}). Try a coarser grid or a smaller area`);
+		
+		// obtengo cuántos bindings por raster-mes
+		const nbindings = gridraster === "vals"? zone.ncells : 1;
+		
+		// itero por los rasters del grid
+		for (const rasterel of rasters) {
+			// analizo la variable para extraer los meses
+			const varConfig = wcc.config.varConfigs[rasterel.variable];
+			if (!varConfig)
+				throw new Error(`Missing variable configuration for ${rasterel.variable}`);
+			const meses = varConfig.yearVar? [ "00" ] : wcc.config.months;				
+			// preparo pathpars para las posibles lecturas del raster
+			const pathpars = { grid: grid };
+			if (rasterel.type === "climate")
+				pathpars.varConfig = varConfig;
+			else {
+				pathpars.variable = rasterel.variable;
+				pathpars.year = rasterel.year;
+				pathpars.decade = wcc.config.decades.find(dec => dec.start <= rasterel.year && dec.end >= rasterel.year);				
+			}				
+			// itero sobre los meses
+			for (const mes of meses) {				
+				// compruebo si me puedo ahorrar la lectura
+				if (bindex + nbindings <= offset) {
+					bindex += nbindings;
+					continue;				
+				}
+				
+				// extraigo el path
+				pathpars.month = mes;					
+				const path = mustache.render(rasterel.rconf.pathTemplate, pathpars);
+				// leo la ventana
+				const vrequest = { rowini: zone.rowini, colini: zone.colini, rowfin: zone.rowfin, colfin: zone.colfin };
+				const vout = await rasterManager.readWindow(path, vrequest);					
+				rasterReads++;
+				
+				// ajuste redondeo
+				const ndecs = rasterManager.numDecimals(vout.scale);
+				const isFloat = vout.datatype === "float32" || vout.datatype === "float64";
+				const redondear = !isFloat && ndecs > 0;
+				const datatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : ndecs === 0? 
+					"http://www.w3.org/2001/XMLSchema#integer" : "http://www.w3.org/2001/XMLSchema#decimal";
+				const avgDatatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : "http://www.w3.org/2001/XMLSchema#decimal";
+				
+				if (gridraster === "vals") {
+					// me salto de golpe las celdas anteriores al offset
+					const skip = Math.max(0, offset - bindex);
+					bindex += skip;
+					for (const cell of geometry.zoneCells(zone, skip)) {
+						// recupero el valor
+						const val = getPixelValue(vout, cell, redondear, ndecs);
+						bindings.push( getValueBinding( rasterel.rconf,
+							{ grid, variable: rasterel.variable, 
+								val, datatype, valout: "value", 
+								row: cell.row, column: cell.column, 
+								riri: rasterel.riri, year: rasterel.year, month: mes }
+						) );
+						// si he llegado al límite, devuelvo lo que tenga
+						if (bindings.length >= limit)
+							return [bindings, rasterReads];
 						// incremento índice
 						bindex++;
 					}
 				}
-			}
-		}
-		
-		// si no hay celdas, nada que hacer
-		if (cells.length === 0)
-			continue;
-			
-		//// CONSULTAS DE VALORES DEL RASTER
-		if (gridraster === "vals" || gridraster === "avgvals") {
-			// obtengo cuántos bindings por raster-mes
-			const nbindings = gridraster === "vals"? cells.length : 1;
-			
-			// itero por los rasters del grid
-			for (const rasterel of rasters) {
-				// analizo la variable para extraer los meses
-				const varConfig = wcc.config.varConfigs[rasterel.variable];
-				if (!varConfig)
-					throw new Error(`Missing variable configuration for ${rasterel.variable}`);
-				const meses = varConfig.yearVar? [ "00" ] : wcc.config.months;				
-				// preparo pathpars para las posibles lecturas del raster
-				const pathpars = { grid: grid };
-				if (rasterel.type === "climate")
-					pathpars.varConfig = varConfig;
-				else {
-					pathpars.variable = rasterel.variable;
-					pathpars.year = rasterel.year;
-					pathpars.decade = wcc.config.decades.find(dec => dec.start <= rasterel.year && dec.end >= rasterel.year);				
-				}				
-				// itero sobre los meses
-				for (const mes of meses) {				
-					// compruebo si me puedo ahorrar la lectura
-					const nextBindex = bindex + nbindings;
-					if (nextBindex <= offset) {
-						bindex += nbindings;
-						continue;				
-					}
-					
-					// extraigo el path
-					pathpars.month = mes;					
-					const path = mustache.render(rasterel.rconf.pathTemplate, pathpars);
-					// leo la ventana
-					const vrequest = { rowini, colini, rowfin, colfin };
-					const vout = await rasterManager.readWindow(path, vrequest);					
-					rasterReads++;
-					
-					// ajuste redondeo
-					const ndecs = rasterManager.numDecimals(vout.scale);
-					const dataType = String(vout.dataType).toLowerCase();
-					const isFloat = dataType === "float32" || dataType === "float64";
-					const redondear = !isFloat && ndecs > 0;
-					const datatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : ndecs === 0? 
-						"http://www.w3.org/2001/XMLSchema#integer" : "http://www.w3.org/2001/XMLSchema#decimal";
-					const avgDatatype = isFloat? "http://www.w3.org/2001/XMLSchema#float" : "http://www.w3.org/2001/XMLSchema#decimal";
-					
-					// inicializo contadores para caso "avgvals"
+				else { // "avgvals"
+					// acumulo los valores que no sean null
 					let sum = 0;
 					let valreads = 0;
-					
-					for (const cell of cells) {
-						// recupero el valor
+					for (const cell of geometry.zoneCells(zone)) {
 						const val = getPixelValue(vout, cell, redondear, ndecs);
-						if (gridraster === "vals") {
-							// sólo guardo el binding pasado el offset
-							if (bindex >= offset) {
-								bindings.push( getValueBinding( rasterel.rconf,
-									{ grid, variable: rasterel.variable, 
-										val, datatype, valout: "value", 
-										row: cell.row, column: cell.column, 
-										riri: rasterel.riri, year: rasterel.year, month: mes }
-								) );
-								// si he llegado al límite, devuelvo lo que tenga
-								if (bindings.length >= limit)
-									return [bindings, rasterReads];
-							}
-							// incremento índice
-							bindex++;
-						}
-						else { // "avgvals"
-							// acumulo si no es null
-							if (val != null) {
-								sum += val;
-								valreads++;
-							}
+						if (val != null) {
+							sum += val;
+							valreads++;
 						}
 					}
-					// binding para "avgvals"					
-					if (gridraster === "avgvals") {
-						// sólo guardo el binding pasado el offset
-						if (bindex >= offset) {
-							// preparo el promedio
-							let avg = valreads === 0? null : sum / valreads;
-							if (avg != null && redondear)
-								avg = Number(avg.toFixed(ndecs));						
-							bindings.push( getValueBinding( rasterel.rconf,
-								{ grid, variable: rasterel.variable, 
-									val: avg, datatype: avgDatatype, valout: "avgval", ncells: cells.length,
-									riri: rasterel.riri, year: rasterel.year, month: mes }
-							) );
-							// si he llegado al límite, devuelvo lo que tenga
-							if (bindings.length >= limit)
-								return [bindings, rasterReads];
-						}
-						// incremento índice
-						bindex++;					
-					}
+					// preparo el promedio
+					let avg = valreads === 0? null : sum / valreads;
+					if (avg != null && redondear)
+						avg = Number(avg.toFixed(ndecs));						
+					bindings.push( getValueBinding( rasterel.rconf,
+						{ grid, variable: rasterel.variable, 
+							val: avg, datatype: avgDatatype, valout: "avgval", ncells: zone.ncells,
+							riri: rasterel.riri, year: rasterel.year, month: mes }
+					) );
+					// si he llegado al límite, devuelvo lo que tenga
+					if (bindings.length >= limit)
+						return [bindings, rasterReads];
+					// incremento índice
+					bindex++;
 				}
-			}		
+			}
 		}
-		
 	} // for grids
 
 	return [bindings, rasterReads];
