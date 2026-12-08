@@ -18,6 +18,7 @@ const config = require('./data/config');
 const apiManager = require('./js/apiManager');
 const logger = require('./js/logger');
 const swaggerSpec = require('./js/swaggerSpec');
+const apiOpenapi = require('./js/apiOpenapi'); // dic-26: especificación OpenAPI de cada API
 const util = require('./js/util'); // para el hash
 
 
@@ -43,6 +44,7 @@ function initServer() {
 	getRoutes['/users/:login/:actKey'] = apiManager.activateUser; // para activar a un usuario
 	getRoutes['/apis'] = apiManager.getApis;
 	getRoutes['/apis/:apiId'] = apiManager.getApi;
+	getRoutes['/apis/:apiId/openapi.json'] = apiManager.getApiOpenapi; // dic-26
 	getRoutes['/apis/:apiId/resource'] = apiManager.getResource;
 	getRoutes['/apis/:apiId/resources'] = apiManager.getResources;
 	getRoutes['/apis/:apiId/query'] = apiManager.answerQuery;
@@ -66,16 +68,35 @@ function initServer() {
 	// parse application/json
 	app.use(bodyParser.json({ limit: '50mb' })); // 2025/01/12 añadido el límite
 	
+	// dic-26: /apis/{apiId}/query/{queryId} y /resource(s)/{elementId} -> ?id= (las rutas de /apis/{apiId}/openapi.json)
+	app.use(apiOpenapi.rewriteAliases);
+
 	// 30-12-2020 documentación con swagger-jsdoc y swagger-ui-express (no hago logging de ésta)
+	// dic-26: con serveFiles, que guarda la especificación en su propio swagger-ui-init.js; con
+	// swaggerUi.serve el fichero es global y la documentación de cada API lo sobrescribiría
 	const swaggerOptions = {  
 		customSiteTitle: 'SCRAPI Service', 
 		customCss: '.topbar { display: none }'
 	};
 	app.use(
 		'/docs/',
-		swaggerUi.serve,
+		swaggerUi.serveFiles(swaggerSpec),
 		swaggerUi.setup(swaggerSpec, swaggerOptions)
 	);
+	// dic-26: documentación de cada API, como la de SCRAPI, con la especificación de GET /apis/{apiId}/openapi.json;
+	// cuelga de la API (/apis/{apiId}/docs/), una ruta que no usa ninguna otra operación
+	app.use('/apis/:apiId/docs', (req, res, next) => {
+		const spec = apiManager.apiSpec(req.params.apiId);
+		if (spec == null) {
+			res.status(404).json({ status: 404, message: 'API not found: "' + req.params.apiId + '" is not registered' });
+			return;
+		}
+		req.swaggerDoc = spec;
+		next();
+	}, swaggerUi.serveFiles(), swaggerUi.setup(null, {
+		customSiteTitle: 'SCRAPI API',
+		customCss: '.topbar { display: none }'
+	}));
 		
 	// logging
 	app.use(responseTime((req, res, time) => {
@@ -396,5 +417,9 @@ async function start() {
 
 /**
  *  main():  Main code.
+ *  dic-26: sólo arranca si se ejecuta directamente; las pruebas cargan el módulo y usan app
  */
-start();
+if (require.main === module)
+	start();
+
+module.exports = { app, initServer };
