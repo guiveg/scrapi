@@ -10,6 +10,7 @@ const modelValidator = require('./modelValidator'); // para validar las configur
 const dataManager = require('./dataManager'); // para los datos
 const rasterManager = require('./rasterManager'); // para cerrar los rásteres abiertos al limpiar la caché
 const util = require('./util'); // para ficheros
+const apiOpenapi = require('./apiOpenapi'); // dic-26: especificación OpenAPI de cada API
 
 const dirApiPath = './' + config.apisPath + '/';
 const dirUsersPath = './' + config.dataPath + '/';
@@ -1300,8 +1301,109 @@ async function getApi(req, res, next) {
 }
 
 
+// dic-26: ESPECIFICACIÓN OPENAPI DE UNA API (como en CRAFTS 3)
+/**
+  * @swagger
+  * /apis/{apiId}/openapi.json:
+  *   get:
+  *     summary: Get the OpenAPI specification of an API
+  *     description: |
+  *       Specification generated from the configuration of the API and its dataset: each query
+  *       template is an operation with its parameters, and each model element has its read
+  *       operations, with a schema of its resources. The operations use the paths
+  *       `/apis/{apiId}/query/{queryId}`, `/apis/{apiId}/resource/{elementId}` and
+  *       `/apis/{apiId}/resources/{elementId}`, equivalent to the ones with the `id` query parameter.
+  *       The specification can be opened with any OpenAPI tool or used to generate clients;
+  *       `/apis/{apiId}/docs/` shows it with Swagger UI, like this page for SCRAPI
+  *     security:
+  *       - BasicAuth: []
+  *       - BearerAuth: []
+  *     tags:
+  *       - api
+  *     operationId: getApiOpenapi
+  *     parameters:
+  *       - name: apiId
+  *         in: path
+  *         required: true
+  *         schema:
+  *           type: string
+  *     responses:
+  *       '200':
+  *         description: OpenAPI 3 specification of the API
+  *         content:
+  *           application/json:
+  *             schema:
+  *               type: object
+  *       '401':
+  *         description: Unauthorized
+  *         content:
+  *           application/json:
+  *             schema:
+  *               $ref: '#/components/schemas/ApiResponse'
+  *       '404':
+  *         description: API not found
+  *         content:
+  *           application/json:
+  *             schema:
+  *               $ref: '#/components/schemas/ApiResponse'
+  * /apis/{apiId}/docs/:
+  *   get:
+  *     summary: Interactive documentation of an API (Swagger UI)
+  *     description: |
+  *       Swagger UI page of the specification of `/apis/{apiId}/openapi.json`, where every query
+  *       template and model element of the API can be tried. Open it in a browser (the trailing slash is needed)
+  *     tags:
+  *       - api
+  *     operationId: getApiDocs
+  *     parameters:
+  *       - name: apiId
+  *         in: path
+  *         required: true
+  *         schema:
+  *           type: string
+  *     responses:
+  *       '200':
+  *         description: HTML page
+  *         content:
+  *           text/html:
+  *             schema:
+  *               type: string
+  *       '404':
+  *         description: API not found
+  *         content:
+  *           application/json:
+  *             schema:
+  *               $ref: '#/components/schemas/ApiResponse'
+  */
+function getApiOpenapi(req, res, next) {
+	const apiId = req.params.apiId;
+	// si hay token hay que mirar si es válido para lectura
+	if (req.token != null && !validarTokenApi(req.token, apiId, false)) {
+		const objresp = { status: 401, message: 'Unauthorized. Your token is not valid' };
+		res.errorMessage = objresp.message;
+		res.status(objresp.status).send(objresp);
+		return;
+	}
+	const spec = apiSpec(apiId);
+	if (spec == null) {
+		const objresp = { status: 404, message: 'API not found: "' + apiId + '" is not registered' };
+		res.errorMessage = objresp.message;
+		res.status(objresp.status).send(objresp);
+		return;
+	}
+	res.json(spec);
+}
+// especificación OpenAPI de una API registrada (null si no existe); también para /apis/{apiId}/docs/
+function apiSpec(apiId) {
+	if (typeof apiId !== 'string' || !Object.hasOwn(apis, apiId))
+		return null;
+	const api = apis[apiId];
+	return apiOpenapi.buildSpec(api, dataManager.datasetConfig(dataManager.datasetOf(api)));
+}
+
+
 // FUNCIÓN PARA CREAR O ACTUALIZAR UNA API
-/** 
+/**
   * @swagger 
   * /apis/{apiId}: 
   *   put: 
@@ -2293,6 +2395,8 @@ module.exports = {
 
 	getApis,
 	getApi,
+	getApiOpenapi,
+	apiSpec,
 	putApi,
 	regenerateTokens,
 	cleanCacheApi,
