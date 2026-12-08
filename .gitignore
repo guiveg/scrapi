@@ -13,3 +13,6 @@ data/users.json.bak
 
 # Notas de pruebas locales
 docs/
+
+# Copias de configuraciones de APIs antes de migrarlas al arrancar
+apis/*.json.bak

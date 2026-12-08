@@ -1,6 +1,7 @@
 const wcc = require('../data/worldClimConfig.json');
 const rasterManager = require('./rasterManager');
 const mustache = require('mustache');
+const queryTemplate = require('./queryTemplate');
 const logger = require('./logger');
 const geometry = require('./gridGeometry'); // celdas y bloques de cajas y polígonos
 
@@ -61,8 +62,8 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 		out.head.vars.push(v);
 	
 	// preparo consulta
-	// substitute parameters with mustache	
-	out.query = mustache.render(qel.template, pars);
+	// dic-26: consulta SPARQL equivalente, con la sintaxis de plantillas de CRAFTS 3 (js/queryTemplate.js)
+	out.query = queryTemplate.toSparql(qel, pars);
 	
 	// inicialización del paginado (usado en algunas consultas)
 	const limit = Math.min(pars.limit ?? 100, wcc.config.maxLimit);

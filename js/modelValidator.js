@@ -1,4 +1,4 @@
-const mustache = require('mustache');
+const queryTemplate = require('./queryTemplate');
 
 // tipos de los parámetros de las plantillas de consultas (con "[]" para los arrays)
 const PARAMETER_TYPES = Object.freeze([ "iri", "string", "integer", "number", "boolean" ]);
@@ -45,13 +45,34 @@ function validateApi(api, dataset) {
 			if (!PARAMETER_TYPES.includes(tipo))
 				throw new Error(`Wrong type "${par.type}" in queryTemplates[${i}].parameters[${j}] ("${qt.id}")`);
 		}
-		// plantilla Mustache
+		// plantilla (dic-26: sintaxis de CRAFTS 3): sólo nombra parámetros y genera una consulta con
+		// valores de prueba, con todos los parámetros y sólo con los obligatorios
 		try {
-			mustache.parse(qt.template);
+			for (const name of queryTemplate.names(qt.template)) {
+				if (!labels.has(name))
+					throw new Error(`"${name}" is not a parameter of the template`);
+			}
+			for (const values of templateTestValues(qt))
+				queryTemplate.toSparql(qt, values);
 		} catch(err) {
 			throw new Error(`Wrong template in queryTemplates[${i}] ("${qt.id}"): ${err.message}`);
 		}
 	}
+}
+
+
+// valores de prueba de una plantilla: con todos los parámetros y sólo con los obligatorios
+function templateTestValues(qt) {
+	const all = {};
+	const required = {};
+	for (const par of qt.parameters) {
+		const tipo = par.type.replace('[]', '');
+		const value = tipo === 'iri' ? 'http://example.org/test' : tipo === 'string' ? 'test' : tipo === 'boolean' ? true : 1;
+		all[par.label] = par.type.endsWith('[]') ? [value] : value;
+		if (par.optional !== true)
+			required[par.label] = all[par.label];
+	}
+	return [all, required];
 }
 
 
@@ -74,9 +95,13 @@ function validateQuery(qtemp, objpars) {
 			}
 			
 			// convierto en array para comprobación de parámetros genérica
+			// dic-26: un parámetro de lista queda siempre como array (también con un solo valor), con
+			// cada valor convertido, como lo espera la plantilla (js/queryTemplate.js)
 			let valores = objpars[par.label];
 			if (!Array.isArray(valores)) // convierto en array
 				valores = [objpars[par.label]];
+			if (par.type.endsWith('[]'))
+				objpars[par.label] = valores = [...valores];
 		
 			// compruebo si el parámetro es del tipo adecuado (y convierto a número si hace falta)
 			try {
@@ -99,8 +124,10 @@ function validateQuery(qtemp, objpars) {
 							//console.log( "Valor: " + valor + " - es entero: " + Number.isInteger(valor));
 							if ( !Number.isInteger(valor) )
 								throw new Error("Invalid type");
-							// fue bien, actualizo objpars[par.label] si no es un array
-							if (!Array.isArray(objpars[par.label]))
+							// fue bien, actualizo el valor (dic-26: también en las listas)
+							if (Array.isArray(objpars[par.label]))
+								valores[j] = valor;
+							else
 								objpars[par.label] = valor;								
 							break;
 						case "number":
@@ -109,8 +136,10 @@ function validateQuery(qtemp, objpars) {
 							//console.log( "Valor: " + valor + " - no es un número: " + isNaN(valor));
 							if ( isNaN(valor) )	
 								throw new Error("Invalid type");							
-							// fue bien, actualizo objpars[par.label] si no es un array
-							if (!Array.isArray(objpars[par.label]))
+							// fue bien, actualizo el valor (dic-26: también en las listas)
+							if (Array.isArray(objpars[par.label]))
+								valores[j] = valor;
+							else
 								objpars[par.label] = valor;
 							break;
 						case "boolean":
@@ -120,8 +149,10 @@ function validateQuery(qtemp, objpars) {
 							// comprobación de booleano
 							if (valor !== true && valor !== false)
 								throw new Error("Invalid type");														
-							// fue bien, actualizo objpars[par.label] si no es un array
-							if (!Array.isArray(objpars[par.label]))
+							// fue bien, actualizo el valor (dic-26: también en las listas)
+							if (Array.isArray(objpars[par.label]))
+								valores[j] = valor;
+							else
 								objpars[par.label] = valor;
 							break;
 						default:

@@ -1,6 +1,7 @@
 const dlc = require('../data/dasolidarConfig.json');
 const logger = require('./logger'); // para el logging
 const mustache = require('mustache');
+const queryTemplate = require('./queryTemplate');
 const geometry = require('./gridGeometry'); // celdas y bloques de cajas y polígonos
 
 const rdlc = dlc.config.rasters.dasolidar_cyl; // referencia a la configuración de dasolidar
@@ -35,8 +36,8 @@ async function answerQuery(endpoint, qel, pars, qinfo) {
 		data.head.vars.push(v);
 	
 	// preparo consulta
-	// substitute parameters with mustache	
-	data.query = mustache.render(qel.template, pars);
+	// dic-26: consulta SPARQL equivalente, con la sintaxis de plantillas de CRAFTS 3 (js/queryTemplate.js)
+	data.query = queryTemplate.toSparql(qel, pars);
 
 	//console.log(qel);
 	//console.log(pars);

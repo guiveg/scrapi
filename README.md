@@ -34,6 +34,7 @@ Configuration
 * Copy `./data/config.example.js` to `./data/config.js` and set the parameters of your deployment. All parameters are self-descriptive. Secrets (SMTP, analytics) and the root password live only in this file, which is not versioned.
 * Copy `./data/users.example.json` to `./data/users.json` (or let SCRAPI create it with the root user on the first run) and replace the example passwords and tokens. Passwords are stored as scrypt hashes; plain-text passwords found at startup are migrated automatically.
 * The API configurations are in `./apis/*.json`. Each API is built on one of the datasets of the server (`worldclim`, `dasolidar`), indicated in its `dataset` field (by default, its `apiId`), so several APIs can share a dataset, e.g. to publish a subset of its queries. Only root can create, update or delete APIs (`PUT` and `DELETE /apis/{apiId}`), and changes apply without restarting.
+* The query templates use the same syntax as CRAFTS 3: `{{x}}` gives the whole SPARQL term of parameter `x` according to its type (`<iri>`, `"string"`, a number, `true`/`false`, or the space-separated terms of a list, ready for `VALUES`); `{{#x}}…{{/x}}` and `{{^x}}…{{/x}}` only include a fragment when `x` has a value or not. `{{{x}}}`, `{{.}}` and slots inside literals are not allowed (use `{{x}}^^<datatype>`, `STRDT` or `CONCAT`). SCRAPI resolves the queries itself; the template gives the equivalent SPARQL query returned in the `query` field of the response. Configurations with the previous syntax are migrated when SCRAPI starts (the previous file is kept as `./apis/<apiId>.json.bak`) and when they are uploaded with `PUT`.
 * SCRAPI keeps the most used raster files open. After replacing raster files on disk, call `POST /apis/{apiId}/cleanCache` (or restart) so that they are reopened.
 * Check that the rasters match the configured grids:
 
@@ -47,7 +48,7 @@ Run SCRAPI from the root of the repository (the paths to `./rasters` and `./logs
 
 `NODE_ENV=production npm start`
 
-The API documentation is served at `/docs`. The logs of the last days are available to root at `/logs`.
+The API documentation is served at `/docs`, and the one of each API at `/apis/{apiId}/docs/` (its OpenAPI specification is at `/apis/{apiId}/openapi.json`). The logs of the last days are available to root at `/logs`.
 
 
 Deployment behind a reverse proxy
@@ -64,7 +65,7 @@ Tests
 
 `npm test`
 
-The tests do not need the real rasters: they compare the cells and blocks returned for boxes and polygons with an exhaustive reference, and use small synthetic rasters for the value queries.
+The tests need the development dependencies (`npm ci` installs them). They do not need the real rasters: they compare the cells and blocks returned for boxes and polygons with an exhaustive reference, and use small synthetic rasters for the value queries.
 
 
 Help us to improve
