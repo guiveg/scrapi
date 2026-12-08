@@ -80,8 +80,8 @@ function initServer() {
 	};
 	app.use(
 		'/docs/',
-		swaggerUi.serveFiles(swaggerSpec),
-		swaggerUi.setup(swaggerSpec, swaggerOptions)
+		swaggerUi.serveFiles(swaggerSafe(swaggerSpec)),
+		swaggerUi.setup(swaggerSafe(swaggerSpec), swaggerOptions)
 	);
 	// dic-26: documentación de cada API, como la de SCRAPI, con la especificación de GET /apis/{apiId}/openapi.json;
 	// cuelga de la API (/apis/{apiId}/docs/), una ruta que no usa ninguna otra operación
@@ -91,7 +91,7 @@ function initServer() {
 			res.status(404).json({ status: 404, message: 'API not found: "' + req.params.apiId + '" is not registered' });
 			return;
 		}
-		req.swaggerDoc = spec;
+		req.swaggerDoc = swaggerSafe(spec);
 		next();
 	}, swaggerUi.serveFiles(), swaggerUi.setup(null, {
 		customSiteTitle: 'SCRAPI API',
@@ -350,6 +350,19 @@ function initServer() {
 		// devuelvo la respuesta (no hago logging aquí, se hará al tratar la respuesta)
 		res.status(objresp.status).json(objresp);		
 	});
+}
+
+// dic-26: copia de una especificación para swagger-ui-express, que la mete en swagger-ui-init.js con
+// String.replace: en la cadena de reemplazo "$`", "$'" y "$&" insertan trozos de la plantilla (un patrón
+// terminado en "$" y seguido de "`" rompía el JavaScript). Con cada "$" doblado, el replace deja el texto original
+function swaggerSafe(value) {
+	if (typeof value === 'string')
+		return value.split('$').join('$$');
+	if (Array.isArray(value))
+		return value.map(swaggerSafe);
+	if (value != null && typeof value === 'object')
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [swaggerSafe(k), swaggerSafe(v)]));
+	return value;
 }
 
 // login y password de la cabecera Authorization (Basic)
