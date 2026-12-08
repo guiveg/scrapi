@@ -11,6 +11,7 @@ const dataManager = require('./dataManager'); // para los datos
 const rasterManager = require('./rasterManager'); // para cerrar los rásteres abiertos al limpiar la caché
 const util = require('./util'); // para ficheros
 const apiOpenapi = require('./apiOpenapi'); // dic-26: especificación OpenAPI de cada API
+const templateMigrator = require('./templateMigrator'); // dic-26: plantillas con la sintaxis de CRAFTS 3
 
 const dirApiPath = './' + config.apisPath + '/';
 const dirUsersPath = './' + config.dataPath + '/';
@@ -446,7 +447,18 @@ async function init() {
 						let confExiste = await util.checkFile(path);
 						if (confExiste) {
 							// cargo api del fichero
-							const apiConfig = await util.loadFile(path);
+							let apiConfig = await util.loadFile(path);
+							// dic-26: plantillas de consultas a la sintaxis de CRAFTS 3; si cambian, se guarda
+							// la configuración migrada y la anterior queda en <apiId>.json.bak
+							const migration = templateMigrator.migrateApiConfig(apiConfig);
+							if (migration.changed) {
+								await util.saveFile(path + '.bak', apiConfig);
+								await util.saveFile(path, migration.config);
+								apiConfig = migration.config;
+								logger.info(`The query templates of the API "${apiId}" have been migrated (previous configuration in ${apiId}.json.bak)`);
+								for (const note of migration.notes)
+									logger.warn(`API "${apiId}": ${note}`);
+							}
 							// analizo si la api cargada es correcta
 							if (apiConfig.apiId != null && apiConfig.apiId === apiId) {			
 								// 2021-07-11 dejo de validar el modelo al iniciar, se supone que se hizo bien en su momento
@@ -1456,7 +1468,11 @@ async function putApi(req, res, next) {
 	// extraigo apiId
 	const apiId = req.params.apiId;
 	// extraigo la configuración (modelo validado a nivel grueso por openApiValidator)
-	const apiconf = req.body;
+	// dic-26: con las plantillas de consultas pasadas a la sintaxis de CRAFTS 3 (se admiten las anteriores)
+	const migration = templateMigrator.migrateApiConfig(req.body);
+	const apiconf = migration.config;
+	for (const note of migration.notes)
+		logger.info(`PUT API "${req.params.apiId}": ${note}`);
 		
 	// pregenero objeto de respuesta
 	const objresp = {};

@@ -39,6 +39,7 @@
     "@scarf/scarf@1.4.0": true
   },
   "devDependencies": {
-    "@turf/turf": "^7.5.1"
+    "@turf/turf": "^7.5.1",
+    "sparqljs": "^3.7.4"
   }
 }

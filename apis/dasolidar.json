@@ -64,13 +64,13 @@
     {
       "id": "rasters",
       "description": "Retrieve the raster datasets for an optional grid (parameter \"grid\") an optional variable (parameter \"var\")",
-      "template": "select ?raster ?grid ?var where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} <{{{.}}}>{{/var}} }\n  ?raster a <http://raster.gsic.uva.es/ontology/RasterDataset> ;\n    <http://raster.gsic.uva.es/ontology/hasGrid> ?grid ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n}",
+      "template": "select ?raster ?grid ?var where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  {{^var}}#{{/var}}VALUES ?var { {{#var}} {{var}}{{/var}} }\n  ?raster a <http://raster.gsic.uva.es/ontology/RasterDataset> ;\n    <http://raster.gsic.uva.es/ontology/hasGrid> ?grid ;\n    <http://raster.gsic.uva.es/ontology/hasVariable> ?var .\n}",
       "variables": [
         "raster",
         "grid",
         "var"
       ],
-      "parameters": [ 
+      "parameters": [
         {
           "label": "grid",
           "type": "iri",
@@ -87,7 +87,7 @@
     {
       "id": "cellOfPoint",
       "description": "Obtain the cell (variable \"cell\") of a point (with parameters \"lat\" and \"lng\" in EPSG25830 if \"isUTM\" is true, or in WGS84 if \"isUTM\" is false) in a grid (can be constrained with the optional \"grid\" parameter)",
-      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
       "variables": [
         "cell",
         "grid"
@@ -116,7 +116,7 @@
     {
       "id": "blockOfPoint",
       "description": "Obtain the block (variable \"block\") of a point (with parameters \"lat\" and \"lng\" in EPSG25830 if \"isUTM\" is true, or in WGS84 if \"isUTM\" is false) in a grid (can be constrained with the optional \"grid\" parameter)",
-      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s <= {{lat}} && {{lat}} < ?n && ?w <= {{lng}} && {{lng}} < ?e )\n}",
       "variables": [
         "block",
         "grid"
@@ -145,7 +145,7 @@
     {
       "id": "cellsInBox",
       "description": "Obtain the cells (variable \"cell\") whose centroids are inside a bounding box (with parameters \"north\", \"south\", \"west\", and \"east\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent {{#isUTM}}<http://raster.gsic.uva.es/ontology/y>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/lat>{{/isUTM}} ?lat ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/x>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/lng>{{/isUTM}} ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent {{#isUTM}}<http://raster.gsic.uva.es/ontology/y>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/lat>{{/isUTM}} ?lat ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/x>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/lng>{{/isUTM}} ?lng .\n  FILTER( ?lat <= {{north}} && ?lat >= {{south}} && ?lng >= {{west}} && ?lng <= {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "cell",
         "grid"
@@ -192,7 +192,7 @@
     {
       "id": "blocksInBox",
       "description": "Obtain the blocks (variable \"block\") that intersect a bounding box (with parameters \"north\", \"south\", \"west\", and \"east\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s < {{north}} && ?n > {{south}} && ?e > {{west}} && ?w < {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/north>{{/isUTM}} ?n ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minY>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/south>{{/isUTM}} ?s ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/minX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/west>{{/isUTM}} ?w ;\n    {{#isUTM}}<http://raster.gsic.uva.es/ontology/maxX>{{/isUTM}}{{^isUTM}}<http://raster.gsic.uva.es/ontology/east>{{/isUTM}} ?e .\n  FILTER( ?s < {{north}} && ?n > {{south}} && ?e > {{west}} && ?w < {{east}} )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "block",
         "grid"
@@ -239,7 +239,7 @@
     {
       "id": "cellsInPolygon",
       "description": "Obtain the cells (variable \"cell\") whose centroids are inside a polygon (described in WKT with parameter \"polygon\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \n\"{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral>,\n?wkt ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?cell ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsCell> ?cell .\n  ?cell <http://www.opengis.net/ont/geosparql#hasCentroid> ?cent .\n  ?cent <http://www.opengis.net/ont/geosparql#asWKT> ?wkt .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfContains>( \n{{polygon}}^^<http://www.opengis.net/ont/geosparql#wktLiteral>,\n?wkt ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "cell",
         "grid"
@@ -274,7 +274,7 @@
     {
       "id": "blocksInPolygon",
       "description": "Obtain the blocks (variable \"block\") which intersect a polygon (described in WKT with parameter \"polygon\" in EPSG25830 or WGS84, according to parameter \"isUTM\") in a grid (can be constrained with the optional \"grid\" parameter). This template query can be paginated with the optional parameters \"limit\" and \"offset\"",
-      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { <{{{grid}}}> }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://www.opengis.net/ont/geosparql#asWKT> ?blockWKT .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfIntersects> ( ?blockWKT, \"{{#isUTM}}<http://www.opengis.net/def/crs/EPSG/0/25830> {{/isUTM}}{{{polygon}}}\"^^<http://www.opengis.net/ont/geosparql#wktLiteral> ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
+      "template": "select ?block ?grid where { {{#grid}}\n  VALUES ?grid { {{grid}} }{{/grid}}\n  ?grid <http://raster.gsic.uva.es/ontology/containsBlock> ?block .\n  ?block <http://www.opengis.net/ont/geosparql#hasGeometry> ?geo .\n  ?geo <http://www.opengis.net/ont/geosparql#asWKT> ?blockWKT .\n  FILTER( <http://www.opengis.net/def/function/geosparql/sfIntersects> ( ?blockWKT, STRDT(CONCAT({{#isUTM}}\"<http://www.opengis.net/def/crs/EPSG/0/25830> \", {{/isUTM}}{{polygon}}, \"\"), <http://www.opengis.net/ont/geosparql#wktLiteral>) ) )\n}\n{{#limit}}LIMIT {{limit}}{{/limit}}{{^limit}}LIMIT 100{{/limit}}{{#offset}}\nOFFSET {{offset}}{{/offset}}",
       "variables": [
         "block",
         "grid"

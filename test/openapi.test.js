@@ -43,8 +43,10 @@ fs.writeFileSync(path.join(workdir, 'data', 'users.json'), JSON.stringify({
 		dasolidar: { created: '2026-12-08T00:00:00Z', readToken: 'lectura-dasolidar', writeToken: 'escritura-dasolidar' }
 	} }
 }));
-for (const api of ['worldclim', 'dasolidar'])
-	fs.copyFileSync(path.join(repo, 'apis', `${api}.json`), path.join(workdir, 'apis', `${api}.json`));
+// worldclim con la configuración del repositorio y dasolidar con la anterior a la sintaxis de plantillas
+// de CRAFTS 3, que se migra al arrancar
+fs.copyFileSync(path.join(repo, 'apis', 'worldclim.json'), path.join(workdir, 'apis', 'worldclim.json'));
+fs.copyFileSync(path.join(repo, 'test', 'fixtures', 'dasolidar-old.json'), path.join(workdir, 'apis', 'dasolidar.json'));
 process.chdir(workdir);
 
 const apiManager = require('../js/apiManager');
@@ -179,4 +181,31 @@ test('las especificaciones son OpenAPI 3 válidas', async () => {
 		srv.close();
 		assert.equal(res.status, 200, `${apiId}: ${JSON.stringify(await res.json())}`);
 	}
+});
+
+test('al arrancar, las plantillas anteriores se migran y la configuración previa queda en .bak', () => {
+	const saved = JSON.parse(fs.readFileSync(path.join(workdir, 'apis', 'dasolidar.json')));
+	assert.deepEqual(saved, JSON.parse(fs.readFileSync(path.join(repo, 'apis', 'dasolidar.json'))));
+	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(workdir, 'apis', 'dasolidar.json.bak'))),
+		JSON.parse(fs.readFileSync(path.join(repo, 'test', 'fixtures', 'dasolidar-old.json'))));
+	assert.equal(fs.existsSync(path.join(workdir, 'apis', 'worldclim.json.bak')), false);
+});
+
+test('la consulta equivalente de la respuesta sale de la plantilla con la sintaxis nueva', async () => {
+	const { Parser } = require('sparqljs');
+	const variable = 'http://climate.gsic.uva.es/data/Variable_tmax';
+	const { status, data } = await get(`/apis/worldclim/query/rasters?var=${encodeURIComponent(variable)}&year=2015&isClimate=true`);
+	assert.equal(status, 200, JSON.stringify(data));
+	new Parser().parse(data.query);
+	assert.match(data.query, /VALUES \?var \{\s*<http:\/\/climate\.gsic\.uva\.es\/data\/Variable_tmax>\s*\}/);
+	assert.match(data.query, /year\(\?sd\) <= 2015/);
+	assert.ok(data.results.bindings.length > 0);
+});
+
+test('PUT admite configuraciones con la sintaxis anterior y las guarda migradas', async () => {
+	const old = JSON.parse(fs.readFileSync(path.join(repo, 'test', 'fixtures', 'worldclim-old.json')));
+	const res = await fetch(base + '/apis/worldclim', { method: 'PUT', headers: { Authorization: basic, 'Content-Type': 'application/json' }, body: JSON.stringify(old) });
+	assert.equal(res.status, 200, await res.text());
+	const saved = JSON.parse(fs.readFileSync(path.join(workdir, 'apis', 'worldclim.json')));
+	assert.deepEqual(saved.queryTemplates, worldclim.queryTemplates);
 });
