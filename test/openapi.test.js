@@ -65,6 +65,18 @@ async function get(url, auth = basic) {
 	return { status: res.status, data };
 }
 
+// especificación que swagger-ui-init.js da a Swagger UI: se ejecuta el fichero con un SwaggerUIBundle
+// de mentira (falla si el JavaScript no es válido)
+function initOptions(js) {
+	const vm = require('vm');
+	let received = null;
+	const bundle = Object.assign(options => { received = options; return {}; }, { presets: { apis: {} }, plugins: { DownloadUrl: {} } });
+	const context = { window: { location: { search: '', origin: 'http://localhost' } }, SwaggerUIBundle: bundle, SwaggerUIStandalonePreset: {} };
+	vm.runInNewContext(js, context);
+	context.window.onload();
+	return { swaggerDoc: received?.spec };
+}
+
 test.before(async () => {
 	await apiManager.init();
 	initServer();
@@ -125,10 +137,14 @@ test('cada API tiene su documentación interactiva en /apis/{apiId}/docs/', asyn
 	const init = await get('/apis/worldclim/docs/swagger-ui-init.js', null);
 	assert.equal(init.status, 200);
 	assert.match(String(init.data), /\/query\/pixelvaluesofapoint/);
+	// el JavaScript generado es válido y lleva la especificación tal cual (con los "$" de los patrones)
+	const options = initOptions(String(init.data));
+	assert.deepEqual(options.swaggerDoc, apiManager.apiSpec('worldclim'));
 	assert.equal((await get('/apis/noexiste/docs/', null)).status, 404);
 	// la documentación de SCRAPI sigue teniendo la suya, que anuncia la de cada API
 	const scrapi = await get('/docs/swagger-ui-init.js', null);
 	assert.equal(scrapi.status, 200);
+	assert.ok(initOptions(String(scrapi.data)).swaggerDoc.paths['/apis/{apiId}/docs/']);
 	assert.match(String(scrapi.data), /\/apis\/\{apiId\}\/docs\//);
 	assert.doesNotMatch(String(scrapi.data), /\/query\/pixelvaluesofapoint/);
 });
