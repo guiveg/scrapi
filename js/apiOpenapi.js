@@ -74,12 +74,11 @@ function elementSchema(melData) {
 	return { type: 'object', properties, required: ['iri'], additionalProperties: true };
 }
 
-// patrón de las IRIs de un elemento (la expresión regular del conjunto de datos, si la tiene)
-function iriSchema(melData) {
-	const schema = { type: 'string', description: 'IRI' };
-	if (typeof melData?.regex === 'string')
-		schema.pattern = melData.regex;
-	return schema;
+// descripción de las IRIs de un elemento, con la expresión regular del conjunto de datos si la tiene
+// (va en la descripción y no como "pattern": Swagger UI generaría con él IRIs de ejemplo sin sentido,
+// y las IRIs abreviadas con "nspref" no lo cumplirían)
+function iriDescription(melData, what) {
+	return typeof melData?.regex === 'string' ? `${what}. Pattern: \`${melData.regex}\`` : what;
 }
 
 // dataset: configuración del conjunto de datos de la API (data/*Config.json), o null
@@ -110,14 +109,17 @@ function buildSpec(api, dataset) {
 		const ref = { $ref: `#/components/schemas/${mel.id}` };
 		paths[`/resource/${mel.id}`] = { get: {
 			operationId: `get_${mel.id}`, tags: ['resources'], summary: `Get a resource of ${mel.id}`, security,
-			parameters: [{ name: 'iri', in: 'query', required: true, schema: iriSchema(melData), description: 'IRI of the resource' }],
+			parameters: [{ name: 'iri', in: 'query', required: true, schema: { type: 'string' }, description: iriDescription(melData, 'IRI of the resource') }],
 			responses: { 200: { description: 'The resource', content: { 'application/json': { schema: ref } } }, ...errors([400, 401, 404, 429, 500]) }
 		} };
 		paths[`/resources/${mel.id}`] = { get: {
 			operationId: `list_${mel.id}`, tags: ['resources'], summary: `Get several resources of ${mel.id}`, security,
 			parameters: [
 				{ name: 'iris', in: 'query', required: true, style: 'form', explode: true,
-					schema: { type: 'array', items: iriSchema(melData), minItems: 1, maxItems: maxIris }, description: `IRIs of the resources (max. ${maxIris})` }
+					schema: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: maxIris },
+					description: iriDescription(melData, `IRIs of the resources (max. ${maxIris}), which can be abbreviated with the prefix \`nspref\``) },
+				{ name: 'ns', in: 'query', schema: { type: 'string' }, description: 'Namespace IRI that replaces the prefix `nspref:` in the IRIs' },
+				{ name: 'nspref', in: 'query', schema: { type: 'string' }, description: 'Prefix used in the IRIs, e.g. `wcd` in `wcd:Pixel_2.5m_r1161c4204_tmax_c1991-2020`' }
 			],
 			responses: { 200: { description: 'The resources (only the IRI for a resource without data)', content: { 'application/json': { schema: { type: 'array', items: ref } } } }, ...errors([400, 401, 404, 429, 500]) }
 		} };
