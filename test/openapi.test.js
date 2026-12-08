@@ -96,9 +96,14 @@ test('cada API tiene su especificación OpenAPI con sus plantillas y elementos',
 	assert.ok(spec.components.schemas.Raster.properties.isClimate);
 	assert.equal(spec.components.schemas.Variable.properties.unit.type, 'string');
 	// las IRIs llevan el patrón del conjunto de datos y la lista de recursos su límite
-	const iri = spec.paths['/resource/Variable'].get.parameters[0].schema;
-	assert.match('http://climate.gsic.uva.es/data/Variable_tmax', new RegExp(iri.pattern));
-	assert.equal(spec.paths['/resources/Variable'].get.parameters[0].schema.maxItems, 300);
+	// el patrón de las IRIs va en la descripción (con "pattern", Swagger UI inventaría IRIs de ejemplo)
+	const iri = spec.paths['/resource/Variable'].get.parameters[0];
+	assert.equal(iri.schema.pattern, undefined);
+	assert.match(iri.description, /Variable_/);
+	// la lista de recursos lleva su límite y los prefijos ns y nspref
+	const list = spec.paths['/resources/Pixel'].get.parameters;
+	assert.equal(list[0].schema.maxItems, 300);
+	assert.deepEqual(list.map(p => p.name), ['iris', 'ns', 'nspref']);
 	// cada conjunto de datos da sus esquemas
 	const dasolidar = await get('/apis/dasolidar/openapi.json');
 	assert.equal(dasolidar.status, 200);
@@ -134,6 +139,9 @@ test('las rutas con el identificador en el camino equivalen a las de ?id=', asyn
 	const plain = await get(`/apis/worldclim/resource?id=Variable&iri=${iri}`);
 	assert.equal(alias.status, 200, JSON.stringify(alias.data));
 	assert.deepEqual(alias.data, plain.data);
+	const prefixed = await get(`/apis/worldclim/resources/Variable?iris=wcd:Variable_tmax&ns=${encodeURIComponent('http://climate.gsic.uva.es/data/')}&nspref=wcd`);
+	assert.equal(prefixed.status, 200, JSON.stringify(prefixed.data));
+	assert.deepEqual(prefixed.data, [plain.data]);
 	const query = await get('/apis/worldclim/query/variables');
 	assert.equal(query.status, 200, JSON.stringify(query.data));
 	assert.deepEqual(query.data, (await get('/apis/worldclim/query?id=variables')).data);
