@@ -5,7 +5,6 @@
 // librerías externas
 const express = require('express');
 const bodyParser = require('body-parser');
-const responseTime = require('response-time');
 const swaggerUi = require('swagger-ui-express');
 const openApiValidator = require('express-openapi-validator');
 const { v4: uuidv4 } = require('uuid');
@@ -19,7 +18,8 @@ const apiManager = require('./js/apiManager');
 const logger = require('./js/logger');
 const swaggerSpec = require('./js/swaggerSpec');
 const apiOpenapi = require('./js/apiOpenapi'); // dic-26: especificación OpenAPI de cada API
-const util = require('./js/util'); // para el hash
+const requestLog = require('./js/requestLog');
+const analytics = require('./js/analytics');
 
 
 // inicializo app
@@ -98,130 +98,8 @@ function initServer() {
 		customCss: '.topbar { display: none }'
 	}));
 		
-	// logging
-	app.use(responseTime((req, res, time) => {
-		// descarto las peticiones favicon.ico
-		if (req.path === '/favicon.ico')
-			return;
-			
-		// tipo de log según el código HTTP de la respuesta
-		let loglev = "";
-		if (res.statusCode >= 100) 
-			loglev = "info";
-		if (res.statusCode >= 400) 
-			loglev = "warn";
-		if (res.statusCode >= 500) 
-			loglev = "error";
-	
-		// preparo mensaje de log
-		const logmess = {};
-		// info HTTP
-		logmess.method = req.method;
-		logmess.url = req.url;
-		logmess.status = res.statusCode;
-		// petición
-		if (req.quuid != null)
-			logmess.reqId = req.quuid;
-		// usuario 
-		if (req.login != null)
-			logmess.user = req.login;
-		// dic-26: hash corto del token, no el token
-		if (req.token != null)
-			logmess.token = util.shortHash(req.token);
-		// IP del cliente (req.ip tiene en cuenta "trust proxy")
-		if (req.ip != null)
-			logmess.clientIP = req.ip.replace(/^::ffff:/, '');
-		// mensaje de error
-		if (res.errorMessage != null)
-			logmess.error = res.errorMessage;
-		// localización del recurso creado con peticiones POST
-		if (res.loc != null)
-			logmess.location = res.loc;
-		// apiId
-		if (req.params != null && req.params.apiId != null)
-			logmess.apiId = req.params.apiId;
-		// cacheado consultas, recursos cacheados y rasterReads
-		if (res.cachedQuery != null)
-			logmess.cachedQuery = res.cachedQuery;
-		if (res.cachedResources != null)
-			logmess.cachedResources = res.cachedResources;
-		if (res.rasterReads != null)
-			logmess.rasterReads = res.rasterReads;
-		// tiempo para resolver la petición en milisegundos
-		logmess.timeMilliseconds = Number(time.toFixed(2));
-	
-		// hago logging...
-		logger.log({
-			level: loglev,
-			message: logmess
-		});
-		
-		// 04-02-2021 analíticas previas
-		// 07-10-2026 analíticas revisadas para GA4
-		if (config.gaMeasurementId != null) {
-			// preparo id de usuario anónimo
-			// dic-26: HMAC con clave aleatoria que se renueva cada día (no se puede revertir a la IP)
-			let ida;
-			if (req.login != null)
-				ida = util.anonId( req.login );
-			else if (req.token != null)
-				ida = util.anonId( req.token + logmess.clientIP );
-			else
-				ida = util.anonId( logmess.clientIP );
-				
-			// preparo datos evento
-			const evdata = {};
-			// apiId
-			if (logmess.apiId != null)
-				evdata.api_id = logmess.apiId;
-			// detecto categoría de la llamada
-			if (req.url === '/')
-				evdata.cat = 'index';
-			else if (req.url === '/users')
-				evdata.cat = 'users';
-			else if (req.url.includes('/users/') && req.url.split('/').length == 4)
-				evdata.cat = 'actKey';
-			else if (req.url.includes('/users/'))
-				evdata.cat = 'user';
-			else if (req.url === '/apis')
-				evdata.cat = 'apis';
-			else if (req.url.includes('/apis/') && req.url.includes('/tokens'))
-				evdata.cat = 'apiTokens';
-			else if (req.url.includes('/apis/') && req.url.includes('/resources'))
-				evdata.cat = 'resources';
-			else if (req.url.includes('/apis/') && req.url.includes('/resource'))
-				evdata.cat = 'resource';
-			else if (req.url.includes('/apis/') && req.url.includes('/query'))
-				evdata.cat = 'query';
-			else if (req.url.includes('/apis/') && req.url.split('/').length == 3)
-				evdata.cat = 'api';
-			else
-				return;
-			// extraigo id (para resources y queries)
-			if (req.query.id != null)
-				evdata.id = req.query.id;
-			if (evdata.cat === 'resources' && req.query.iris != null)
-				evdata.num_resources = req.query.iris.length;
-			// método
-			evdata.method = req.method;
-			// resultado
-			evdata.status_code = res.statusCode;
-			// duración (ms)
-			evdata.duration_ms = Number(time.toFixed(0));
-			// cacheado consultas, recursos cacheados y rasterReads
-			if (logmess.cachedQuery != null)
-				evdata.cached = logmess.cachedQuery;
-			if (evdata.cat === 'resource' && logmess.cachedResources != null)
-				evdata.cached = logmess.cachedResources === 1;				
-			if (evdata.cat === 'resources' && logmess.cachedResources != null && evdata.num_resources > 0)
-				evdata.cache_hit_pct = Number((100 * logmess.cachedResources / evdata.num_resources).toFixed(1));
-			if (logmess.rasterReads != null)
-				evdata.raster_reads = logmess.rasterReads;
-			
-			// mando el evento con las analíticas
-			sendAnalytics(ida, evdata);
-		}
-	}));
+	// registro de peticiones y analíticas (dic-26: esquema común con CRAFTS 3, ver js/requestLog.js)
+	app.use(requestLog.middleware);
 	
 
 	// sirvo la página de índice aquí para que no me la corte el validador
@@ -374,45 +252,10 @@ function basicCredentials(req) {
 	return ind < 0 ? [cadena, undefined] : [cadena.substring(0, ind), cadena.substring(ind + 1)];
 }
 
-function sendAnalytics(clientId, params) {
-	// preparo un controlador para abortar la conexión si no responde en 1s
-	const controller = new AbortController();
- 	const timeout = setTimeout(() => {
-		controller.abort();
-	}, 1000);
-	
-	const url =	`${config.gaURLbase}?measurement_id=${config.gaMeasurementId}` +
-		`&api_secret=${config.gaApiSecret}`;
-
-	const body = {
-		client_id: clientId,
-		events: [{
-			name: 'api_call',
-			params
-		}]
-	};
-	
-	// mando los datos (se aborta si no responde en 1s)
-	fetch(url, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json'
-		},
-		body: JSON.stringify(body),
-		signal: controller.signal
-	})
-	.finally(() => {
-		clearTimeout(timeout);
-	})
-	.catch(() => {
-		// ignoramos errores
-	});
-}
-
 function startServer() {    
     //  Start the app on the specific interface (and port).
 	app.listen(config.port, function() {        	
-		logger.info('SCRAPI server started on port ' + config.port);
+		logger.info('SCRAPI server started on port ' + config.port, { event: 'startup' });
     });
 }
 
@@ -432,7 +275,16 @@ async function start() {
  *  main():  Main code.
  *  dic-26: sólo arranca si se ejecuta directamente; las pruebas cargan el módulo y usan app
  */
-if (require.main === module)
+if (require.main === module) {
 	start();
+	// dic-26: al parar, se mandan las analíticas pendientes
+	for (const signal of ['SIGTERM', 'SIGINT']) {
+		process.once(signal, async () => {
+			logger.info(`${signal} received. Shutting down SCRAPI...`, { event: 'shutdown' });
+			await analytics.flush();
+			process.exit(0);
+		});
+	}
+}
 
 module.exports = { app, initServer };

@@ -421,10 +421,10 @@ const apis = Object.create(null);
 async function init() {
 	let existe = await util.checkFile(usersFilePath);
 	if (existe) {
-		logger.info('There is a users file');
+		logger.info('There is a users file', { event: 'users' });
 		try {
 			users = await util.loadFile(usersFilePath);
-			logger.info('Users loaded');
+			logger.info('Users loaded', { event: 'users' });
 			// dic-26: migro las contraseñas que estuvieran en claro a hashes scrypt
 			let migradas = 0;
 			for (const login in users) {
@@ -435,7 +435,7 @@ async function init() {
 			}
 			if (migradas > 0) {
 				await util.saveFile(usersFilePath, users);
-				logger.info(`Passwords of ${migradas} users migrated to scrypt hashes`);
+				logger.info(`Passwords of ${migradas} users migrated to scrypt hashes`, { event: 'users' });
 			}
 			// una vez cargado el fichero de usuarios, inicializo las APIS
 			for (let login in users) {
@@ -455,9 +455,9 @@ async function init() {
 								await util.saveFile(path + '.bak', apiConfig);
 								await util.saveFile(path, migration.config);
 								apiConfig = migration.config;
-								logger.info(`The query templates of the API "${apiId}" have been migrated (previous configuration in ${apiId}.json.bak)`);
+								logger.info(`The query templates of the API "${apiId}" have been migrated (previous configuration in ${apiId}.json.bak)`, { event: 'api' });
 								for (const note of migration.notes)
-									logger.warn(`API "${apiId}": ${note}`);
+									logger.warn(`API "${apiId}": ${note}`, { event: 'api' });
 							}
 							// analizo si la api cargada es correcta
 							if (apiConfig.apiId != null && apiConfig.apiId === apiId) {			
@@ -467,23 +467,23 @@ async function init() {
 								// configuración validada => creo la API y guardo
 								apis[apiId] = createAPI(apiConfig);
 								// ha ido bien
-								logger.info('The initialization of the API "' +apiId + '" has succeeded');							
+								logger.info('The initialization of the API "' +apiId + '" has succeeded', { event: 'api' });							
 							} else throw new Error("The configuration has a wrong apiId");
 						} else throw new Error('No configuration file');	
 					} catch(err) {	// no pudo configurarse la API... hacemos logging del error
-						logger.error('The initialization of the API "' +apiId + '" has failed: ' + err.message);
+						logger.error('The initialization of the API "' +apiId + '" has failed: ' + err.message, { event: 'api' });
 					}				
 				} // for user apis
 			} // for users
-			logger.info('The initialization of the APIs has finished');
+			logger.info('The initialization of the APIs has finished', { event: 'api' });
 			return;
 		} catch(err) {
-			logger.error('Error loading the users file: ' + err.message);
+			logger.error('Error loading the users file: ' + err.message, { event: 'users' });
 			// error no salvable...
 			throw err;
 		}
 	} else {
-		logger.warn('There is NO users file');
+		logger.warn('There is NO users file', { event: 'users' });
 		try {
 			// creo usuario root
 			users.root = {
@@ -497,7 +497,7 @@ async function init() {
 			await util.saveFile(usersFilePath, users);
 			return;
 		} catch(err) {
-			logger.error('Error creating the users file: ' + err.message);
+			logger.error('Error creating the users file: ' + err.message, { event: 'users' });
 			// error no salvable...
 			throw err;
 		}
@@ -772,7 +772,7 @@ async function postUser(req, res, next) {
 	res.loc = loc;
 	
 	// logging usuario creado
-	logger.info('User "' + userInfo.login + '" has been created');
+	logger.info('User "' + userInfo.login + '" has been created', { event: 'users' });
 	
 	// devuelvo respuesta
 	res.type('json');
@@ -862,7 +862,7 @@ async function activateUser(req, res, next) {
 			objresp.status = 200;
 			objresp.message = 'User activated';
 			// logging usuario activado
-			logger.info('User "' + login + '" has been activated');
+			logger.info('User "' + login + '" has been activated', { event: 'users' });
 		} catch(err) {
 			objresp.status = 500;
 			objresp.message = 'User activation error: ' + err.message;
@@ -1053,7 +1053,7 @@ async function putUser(req, res, next) {
 	}
 
 	// logging usuario actualizado
-	logger.info('User "' + login + '" has been updated');
+	logger.info('User "' + login + '" has been updated', { event: 'users' });
 	
 	// respuesta
 	objresp.status = 200;
@@ -1139,7 +1139,7 @@ async function deleteUser(req, res, next) {
 			// dic-26: limpio su caché (antes se llamaba al dumpManager de CRAFTS, que ya no existe)
 			dataManager.cleanAPICache(apiId);
 			// mensaje para el log...
-			logger.info('API "' + apiId + '" has been deleted');
+			logger.info('API "' + apiId + '" has been deleted', { event: 'api' });
 		} 
 	
 		// borro el usuario
@@ -1155,7 +1155,7 @@ async function deleteUser(req, res, next) {
 	}
 
 	// logging usuario borrado
-	logger.info('User "' + login + '" has been deleted');
+	logger.info('User "' + login + '" has been deleted', { event: 'users' });
 		
 	// respuesta
 	objresp.status = 200;
@@ -1472,7 +1472,7 @@ async function putApi(req, res, next) {
 	const migration = templateMigrator.migrateApiConfig(req.body);
 	const apiconf = migration.config;
 	for (const note of migration.notes)
-		logger.info(`PUT API "${req.params.apiId}": ${note}`);
+		logger.info(`PUT API "${req.params.apiId}": ${note}`, { event: 'api' });
 		
 	// pregenero objeto de respuesta
 	const objresp = {};
@@ -1562,7 +1562,7 @@ async function putApi(req, res, next) {
 	
 	// configuración validada => guardo la API (y piso lo que había si es una actualización)
 	apis[apiId] = api;
-	logger.info(objresp.message);
+	logger.info(objresp.message, { event: 'api' });
 		
 	// preparo la ruta y url para incluir en objresp
 	const loc = config.prepath + '/' + config.apisPath + '/' + apiId;
@@ -1644,7 +1644,7 @@ async function regenerateTokens(req, res, next) {
 			// guardo fichero de usuarios
 			await util.saveFile(usersFilePath, users);
 			// logging tokens regenerados
-			logger.info('Access tokens of API "' + apiId + '" has been regenerated');	
+			logger.info('Access tokens of API "' + apiId + '" has been regenerated', { event: 'api' });	
 			// respuesta OK
 			objresp.status = 200;
 			objresp.message = 'API tokens regenerated';	
@@ -1742,7 +1742,7 @@ async function cleanCacheApi(req, res, next) {
 		objresp.status = 200;
 		objresp.message = 'The cache of API "' + apiId + '" has been cleaned';
 		// mensaje para el log...
-		logger.info(objresp.message);
+		logger.info(objresp.message, { event: 'api' });
 			
 		res.type('json');
 		res.send( objresp );
@@ -1833,7 +1833,7 @@ async function deleteApi(req, res, next) {
 			objresp.status = 200;
 			objresp.message = 'API "' + apiId + '" has been deleted';
 			// mensaje para el log...
-			logger.info(objresp.message);
+			logger.info(objresp.message, { event: 'api' });
 			
 			res.type('json');
 			res.send( objresp );
