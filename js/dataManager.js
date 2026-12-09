@@ -96,13 +96,7 @@ function cleanAPICache(apiId, onlyQT) {
 	}
 	// log
 	const elapsed = Date.now() - start;
-	logger.debug({
-		apiId,
-		nents: ne,
-		nqueries: nq,
-		elapsed,
-		info: 'API cache cleaned'
-	});
+	logger.debug('API cache cleaned', { event: 'cache', apiId, resources: ne, queries: nq, ms: elapsed });
 }
 
 
@@ -404,13 +398,8 @@ async function getData(obj, qinfo, writeonlytoo) {
 				catch (err) {
 					// aquí sólo se ignoran errores de acceso al raster
 					// idealmente se distinguirá más adelante ENOENT de otros errores
-					logger.error({
-						apiId,
-						quuid: qinfo?.quuid,
-						path,
-						access,
-						info: 'Raster read failed: ' + err.message
-					});
+					logger.error('Raster read failed', { event: 'rasters', reqId: qinfo?.quuid, apiId,
+						path, access, error: err.message });
 					for (const iri of target.iris)
 						fallidos.add(iri);
 					continue;

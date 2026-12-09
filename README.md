@@ -50,6 +50,10 @@ Run SCRAPI from the root of the repository (the paths to `./rasters` and `./logs
 
 The API documentation is served at `/docs`, and the one of each API at `/apis/{apiId}/docs/` (its OpenAPI specification is at `/apis/{apiId}/openapi.json`). The logs of the last days are available to root at `/logs`.
 
+### Logs and analytics
+
+The log and analytics scheme is shared with CRAFTS 3. Every log line is a flat JSON object with an `event` (`request`, `api`, `users`, `cache`, `rasters`, `startup`, `shutdown`, `error`…) and a `message` when it is meant to be read. Each request writes one `request` line with what was asked (`kind`: `resource`, `resources`, `query`, `api`, `apis`, `users`…; `target`: the element or query; `iris`), how it ended (`status`, `error`, `timeMilliseconds`), the rasters read (`rasters`) and the cache lookups (`cacheHits`, `cacheMisses`: the resources asked, or the query); counters that are zero are left out. With `gaMeasurementId` and `gaApiSecret`, each request also sends an `api_call` event to Google Analytics 4, in batches (every 5 s or 25 events): dimensions `kind`, `method`, `api_id`, `target` and `status_code`; metrics `duration_ms`, `num_iris`, `cache_hits`, `cache_misses` and `raster_reads`. Requests that come from a CRAFTS that composes a SCRAPI API (header `X-Crafts-Depth`) are logged but not sent: that CRAFTS counts them.
+
 
 Deployment behind a reverse proxy
 ----------

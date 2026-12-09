@@ -73,10 +73,10 @@ const config = {
        }
 	},
  	
- 	// google analytics
+ 	// Google Analytics 4: one "api_call" event per request, sent in batches (see README)
  	gaMeasurementId: "MEASUREMENT",
  	gaApiSecret: "SECRET",
- 	gaURLbase: "URL"
+ 	gaURLbase: "https://www.google-analytics.com/mp/collect"
 }
 
 module.exports = config
